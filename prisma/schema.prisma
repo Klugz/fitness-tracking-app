@@ -1,0 +1,21 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["crux"]
+}
+
+// An atomic replica of a versioned local notebook. One owner, one revision.
+model AthleteState {
+  userId    String   @id @map("user_id") @db.Uuid
+  revision  Int
+  changeId  String   @map("change_id") @db.Uuid
+  payload   Json     @db.JsonB
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("athlete_state")
+  @@schema("crux")
+}
