@@ -23,7 +23,7 @@ export const planSchema = z.object({
   version:id, title:text.min(1), weeks:z.array(weekSchema).min(1).max(52)
 }).refine(p=>p.weeks.every((w,i)=>w.number===i+1),"Number weeks consecutively from 1");
 const attemptSchema = z.object({
-  id, time:z.number(), problemId:text, name:text, angle:text, grade:text, hard:z.boolean(),
+  id, time:z.number(), problemId:text, name:text, angle:text, grade:text, hold:text.optional(), hard:z.boolean(),
   outcome:z.enum(["send","fall","isolated"]), reason:text,assigned:z.boolean().optional(),
 });
 const setSchema = z.object({exercise:text,index:count,load:text,reps:count.nullable(),rir:z.number().min(0).max(20).nullable()});
