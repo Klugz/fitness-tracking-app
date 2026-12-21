@@ -24,13 +24,14 @@ export const planSchema = z.object({
 }).refine(p=>p.weeks.every((w,i)=>w.number===i+1),"Number weeks consecutively from 1");
 const attemptSchema = z.object({
   id, time:z.number(), problemId:text, name:text, angle:text, grade:text, hard:z.boolean(),
-  outcome:z.enum(["send","fall","isolated"]), reason:text,
+  outcome:z.enum(["send","fall","isolated"]), reason:text,assigned:z.boolean().optional(),
 });
 const setSchema = z.object({exercise:text,index:count,load:text,reps:count.nullable(),rir:z.number().min(0).max(20).nullable()});
 export const visitSchema = z.object({
   id, week:count.min(1), day, date:z.iso.date(), status:z.enum(["draft","complete","skipped"]),
   mode:z.enum(["guided","recap"]),step:count,startedAt:z.number(),restUntil:z.number(),
   minutes:count.min(1).max(1440).nullable(),rpe:z.number().min(1).max(10).nullable(),
+  completedSteps:z.array(count).optional(),hardConfirmed:z.boolean().optional(),
   extraHard:count, symptom:text, morning:text, notes:text,
   attempts:z.array(attemptSchema), sets:z.array(setSchema),
   clean:count.max(10).nullable(), cuts:count.nullable(),fall:count.max(6).nullable(),
