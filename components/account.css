@@ -1,0 +1,27 @@
+.crux-account, .crux-account form, .crux-account label, .account-conflict {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.crux-account h2, .account-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.crux-account h2 svg { color: var(--accent); width: 20px; }
+.crux-account p, .crux-account label { font-size: .875rem; line-height: 1.6; }
+.crux-account summary { cursor: pointer; color: var(--accent); }
+.crux-account details > * + * { margin-top: 12px; }
+.crux-account input {
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 16px;
+}
+.account-conflict { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
