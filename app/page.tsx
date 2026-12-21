@@ -1,7 +1,7 @@
 "use client";
 
 import {useState, useEffect, useRef, type ReactNode} from "react";
-import {Activity,ArrowRight,CalendarDays,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,Clock3,Cloud,CloudOff,Compass,Download,Flame,Footprints,Gauge,History as HistoryIcon,House,Info,MountainSnow,Pause,PencilLine,Play,RotateCcw,Route,Settings2,Smartphone,Sun,Target,Timer,TrendingUp,X,Zap} from "lucide-react";
+import {ArrowRight,CalendarDays,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,Clock3,Cloud,CloudOff,Download,Footprints,Gauge,History as HistoryIcon,House,Info,MountainSnow,Pause,PencilLine,Play,RotateCcw,Route,Settings2,Smartphone,Sun,Target,TrendingUp,X,Zap} from "lucide-react";
 import {useJournal} from "../lib/journal";
 import {useOffline} from "../lib/useOffline";
 import {hardTries, type Block, type Data, type Slot, type Visit} from "../lib/model";
@@ -10,6 +10,7 @@ import Session from "../components/Session";
 import Transfer from "../components/Transfer";
 import Account from "../components/Account";
 import Ridge from "../components/Ridge";
+import Conditioning from "../components/Conditioning";
 import Progress from "../components/Progress";
 
 const tabs = [
@@ -35,7 +36,7 @@ function ScheduleRow({block:b,slot:s,open}:{block:Block;slot:Slot;open:()=>void}
  const stat=v?.status==="complete"?"Completed":v?.status==="draft"?"In progress":v?.status==="skipped"?"Skipped":nextSlot(b)?.id===s.id?"Up next":null;
  return <button className="dayrow" onClick={open}>
    <span className={"tile "+s.day}><Icon size={21}/></span>
-   <span className="daytext"><strong>{p.title}</strong><span>{s.day}{s.scheduled?" · "+dateLabel(s.scheduled):""} · {v?.minutes?v.minutes+" min":p.minutes}</span></span>
+   <span className="daytext"><strong>{p.title}</strong><span>{v&&v.status!=="skipped"?dateLabel(v.date,true):s.scheduled?dateLabel(s.scheduled,true):s.day} · {v?.minutes?v.minutes+" min":p.minutes}</span></span>
    {stat&&<span className={"tag "+(v?.status||"ready")}>{stat}</span>}<ChevronRight size={17}/>
  </button>
 }
@@ -109,9 +110,9 @@ function Dashboard({data,journal,offline}:{data:Data;journal:Journal;offline:boo
  const summaryStatus=online?journal.status:"Offline";
  const nav=<nav aria-label="Main">{tabs.map(([name,Icon])=><button key={name} onClick={()=>{if(name==="Plan")choose(current);go(name)}} aria-current={tab===name?"page":undefined}><Icon size={18}/>{name}</button>)}</nav>;
  const header=<header className="topbar"><div className="wrap navbar">
-   <button className="brand" onClick={()=>go("Today")} aria-label="Crux home"><img alt="" src="/icon.svg" width={40} height={40}/>CRUX</button>
+   <button className="brand" onClick={()=>{if(slot?.visit?.status!=="complete"||window.confirm("Leave without saving your edits?"))go("Today")}} aria-label="Crux home"><img alt="" src="/icon.svg" width={40} height={40}/>CRUX</button>
    {!sessionOpen&&nav}
-   <button className="sync" onClick={()=>go("Settings")} title="Storage settings">{!online?<CloudOff/>:journal.scope==="guest"||summaryStatus.toLowerCase().includes("device")?<Smartphone/>:<Cloud/>}{summaryStatus}</button>
+   <button className="sync" disabled={sessionOpen} onClick={()=>go("Settings")} title="Storage settings">{!online?<CloudOff/>:journal.scope==="guest"||summaryStatus.toLowerCase().includes("device")?<Smartphone/>:<Cloud/>}{summaryStatus}</button>
  </div></header>;
  return <>{header}
  <main className={"wrap content"+(sessionOpen?" workout":"")}>
@@ -126,7 +127,7 @@ function Dashboard({data,journal,offline}:{data:Data;journal:Journal;offline:boo
  <section className="hero">
    <Ridge/>
    {upcoming&&featured?<div className="hero-inner">
-     <div className="eyebrow"><span className="dot"/>{upcoming.visit?"In progress":"Up next"} <span className="divider"/> {upcoming.day}{upcoming.scheduled?" · "+dateLabel(upcoming.scheduled):""}</div>
+     <div className="eyebrow"><span className="dot"/>{upcoming.visit?"In progress":"Up next"} <span className="divider"/> {upcoming.visit?dateLabel(upcoming.visit.date,true):upcoming.scheduled?dateLabel(upcoming.scheduled,true):upcoming.day}</div>
      <h2>{featured.title}</h2>
      <p>{featured.subtitle}</p>
      <div className="facts"><span><Clock3/>{featured.minutes}</span><span><Gauge/>Effort {featured.effort}/10</span><span><Route/>{featured.steps.length} steps</span></div>
@@ -163,13 +164,14 @@ function Dashboard({data,journal,offline}:{data:Data;journal:Journal;offline:boo
    <p className="muted">{block.plan.weeks[planWeek-1].focus}</p>
    {block.slots.filter(s=>s.week===planWeek).map(s=><div key={s.id}>{s.repeat>0&&s.day===block.plan.weeks[s.week-1].sessions[0].day&&<div className="eyebrow">Repeat {s.repeat}</div>}<ScheduleRow block={block} slot={s} open={()=>show(s)}/></div>)}
    </div>
+   <Conditioning block={block} week={planWeek} save={setBlock}/>
    <details className="card padded"><summary>Rest days and training adjustments</summary><p className="muted">Keep rest days between sessions. Optional Sunday conditioning can start at 15–20 minutes at conversational pace once cleared. Skip it if recovery suffers. If two warm-ups feel unusually hard, reduce climbing volume by half for 5–7 days, skip hard attempts and keep lifts light. Stop painful activities and get recurring symptoms assessed.</p></details>
  </section>}
  {tab==="Progress"&&<Progress block={block} open={show} exportData={()=>go("Settings")}/>}
  {tab==="History"&&<History block={block} show={show} check={id=>modal({type:"morning",id})} go={()=>go("Today")}/>}
  {tab==="Settings"&&<div className="stack settings">
  <div className="card padded stack">
- <label className="field">Active training block<select value={block.id} onChange={e=>journal.replace({...data,activeId:e.target.value})}>{data.blocks.map((b,i)=><option key={b.id} value={b.id}>{i+1} · {b.plan.title} · {b.start||"Unscheduled"}</option>)}</select></label>
+ <label className="field">Active training block<select value={block.id} onChange={e=>journal.replace({...data,activeId:e.target.value})}>{data.blocks.map((b,i)=><option key={b.id} value={b.id}>{i+1} · {b.plan.title}{b.start?" · "+b.start:""}</option>)}</select></label>
  <div className="muted">{offline?"Offline access ready on this browser.":"Open the production app online once to prepare offline access."} Training dates use local time. Save a weekly backup before changing device or clearing site data.</div>
  </div>
  <Account journal={journal}/>
@@ -201,6 +203,7 @@ function SessionInfo({b,s,begin,update,close}:{b:Block;s:Slot;begin:(m:Visit["mo
  <button className="btn" onClick={()=>{update({visit:{...newVisit(s,"recap"),status:"skipped"}});close()}}>Skip session</button></div>}
  {v?.status==="skipped"&&<button className="textlink" onClick={()=>update({visit:null})}>Undo skip</button>}
  </>}
+ {v?.status==="draft"&&<button className="textlink" onClick={()=>{if(window.confirm("Discard this draft and all entries in it? The planned session will stay on your schedule.")){update({visit:null});close()}}}>Discard draft</button>}
  <div>{p.steps.map((step,i)=><details key={i} className="step-detail"><summary><span>{pad(i+1)}</span> {step.title}<ChevronDown/></summary><p>{step.detail}</p><small>{step.duration} {step.rest>0?" · Rest "+step.rest+"s":""}</small>
  {step.kind==="strength"&&p.lifts.map(l=><p key={l.name}><strong>{l.name} · {l.sets} × {l.reps}</strong><br/>{l.note}</p>)}</details>)}</div>
  </>;

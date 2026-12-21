@@ -41,6 +41,7 @@ const slotSchema=z.object({
   id, week:count.min(1), repeat:count, day, scheduled:z.iso.date().nullable(), visit:visitSchema.nullable()
 });
 const blockSchema=z.object({
+  conditioning:z.array(z.object({id,week:count.min(1),date:z.iso.date(),kind:text,minutes:count.min(1).max(1440),rpe:count.min(1).max(10),notes:text})).optional(),
   id,plan:planSchema,start:z.iso.date().nullable(),paused:z.boolean(),timezone:text,
   slots:z.array(slotSchema).min(1), reflection:text,
 }).refine(b=>b.slots.every(s=>{

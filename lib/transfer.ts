@@ -77,13 +77,17 @@ export function coachingReport(block: Block, include: Disclosure = { notes: fals
     })),
   });
   const slots = block.slots.map(s => ({ ...s, visit: s.visit ? redact(s.visit) : null }));
-  const summary = summarize({ ...block, slots });
+  const conditioning = (block.conditioning ?? []).map(entry => ({
+    ...entry, notes: include.notes ? entry.notes : "",
+  }));
+  const summary = summarize({ ...block, slots, conditioning });
   return {
     format: "crux-coaching",
     version: 1,
     include,
     plan: block.plan,
     start: block.start,
+    conditioning,
     reflection: include.notes ? block.reflection : "",
     units: { minutes: "min", rest: "s", time: "Unix ms", load: "kg or setup", rpe: "1–10", rir: "reps in reserve" },
     definitions: {
@@ -124,7 +128,7 @@ export function csvTables(report: Report) {
   const common = ["visit_id", "week", "repeat", "day", "date", "status"];
   const sessions: Cell[][] = [[...common, "scheduled", "minutes", "rpe", "cap", "hard", "unassigned_hard", "benchmark",
     "clean_of_10", "cuts", "fall_move", "planned_rounds", "planned_moves", "round_moves", "planned_starts", "starts", "notes"]];
-  const attempts: Cell[][] = [[...common, "attempt_id", "time_ms", "problem_id", "problem", "grade", "angle", "outcome", "hard", "reason"]];
+  const attempts: Cell[][] = [[...common, "attempt_id", "time_ms", "problem_id", "problem", "grade", "angle", "hold", "outcome", "hard", "reason"]];
   const sets: Cell[][] = [[...common, "exercise", "set_index", "load_kg_or_setup", "reps", "rir"]];
   const recovery: Cell[][] = [[...common, "during", "next_morning"]];
   for (const s of report.sessions) {
@@ -134,22 +138,27 @@ export function csvTables(report: Report) {
       v?.benchmark, v?.clean, v?.cuts, v?.fall, s.plannedRounds, s.plannedMoves, v?.circuits.join("|"),
       s.plannedStarts, v?.starts, v?.notes]);
     if (!v) continue;
-    for (const a of v.attempts) attempts.push([...row, a.id, a.time, a.problemId, a.name, a.grade, a.angle, a.outcome, a.hard, a.reason]);
+    for (const a of v.attempts) attempts.push([...row, a.id, a.time, a.problemId, a.name, a.grade, a.angle, a.hold, a.outcome, a.hard, a.reason]);
     for (const set of v.sets) sets.push([...row, set.exercise, set.index, set.load, set.reps, set.rir]);
     if (report.include.symptoms) recovery.push([...row, v.symptom, v.morning]);
   }
   return {
     sessions: csv(sessions), "climbing-attempts": csv(attempts), "strength-training": csv(sets),
+    ...(report.conditioning.length ? { conditioning: csv([
+      ["activity_id", "week", "date", "kind", "minutes", "rpe", "notes"],
+      ...report.conditioning.map(e => [e.id, e.week, e.date, e.kind, e.minutes, e.rpe, e.notes]),
+    ]) } : {}),
     ...(report.include.symptoms ? { recovery: csv(recovery) } : {}),
   };
 }
 
-export function markdownReport({ summary, sessions, reflection }: Report) {
+export function markdownReport({ summary, sessions, conditioning, reflection }: Report) {
   const { v6, weeks } = summary;
   return [
     "# Climbing progress",
     "",
     `${summary.completed} of ${sessions.length} scheduled sessions completed, totalling ${summary.minutes} minutes.`,
+    ...(conditioning.length ? ["", `Additional conditioning totalled ${conditioning.reduce((n, e) => n + e.minutes, 0)} minutes.`] : []),
     "",
     `You sent ${v6.quick} of ${v6.tried} named V6s in five tries or fewer, covering ${v6.angles} wall angles. ${v6.pending} still have fewer than five attempts without a send.`,
     "",

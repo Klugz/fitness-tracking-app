@@ -19,7 +19,7 @@ export function notebook(plan:Plan):Data {
   return {schemaVersion:1,blocks:[b],activeId:b.id};
 }
 export const prescription=(b:Block,s:Slot)=>b.plan.weeks[s.week-1].sessions.find(p=>p.day===s.day)!;
-export const nextSlot=(b:Block)=>b.slots.find(s=>s.visit?.status==="draft")??b.slots.find(s=>!s.visit);
+export const nextSlot=(b:Block)=>b.slots.find(s=>s.visit?.status==="draft")??b.slots.filter(s=>!s.visit).sort((a,b)=>(a.scheduled??"9999").localeCompare(b.scheduled??"9999"))[0];
 export function startBlock(b:Block,date:string):Block {
   return {...b,paused:false,start:date,slots:b.slots.map(s=>({...s,scheduled:shift(date,7*(s.week-1)+offset[s.day])}))};
 }

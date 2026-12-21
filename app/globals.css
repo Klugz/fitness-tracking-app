@@ -231,3 +231,11 @@ th{font-weight:600;color:var(--muted);font-size:13px}
  .date svg{display:none}
  .padded,.calendar{padding-inline:15px}
 }
+.ring{box-shadow:none}
+.sync:disabled{opacity:1;cursor:default}
+@media(max-width:610px){
+ .view-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow:visible}
+ .view-tabs button{padding:8px 1px;text-align:center}
+ .view-tabs button[aria-pressed=false]{background:var(--surface)}
+}
+@media(max-width:360px){.titlebar{flex-wrap:wrap}.date{max-width:100%;text-align:left}}

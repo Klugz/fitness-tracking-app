@@ -91,3 +91,23 @@ test("invalid or incomplete files cannot replace the notebook", () => {
   assert.throws(() => previewImport(JSON.stringify(file), "backup"), /missing/);
   assert.equal(current.blocks[0].slots.length, 36);
 });
+
+test("conditioning is separate from climbing totals and keeps notes private by default", () => {
+  const data = sample();
+  const block = data.blocks[0];
+  assert.equal(csvTables(coachingReport(block)).conditioning, undefined);
+  block.conditioning = [
+    { id: "sun", week: 1, date: "2026-12-27", kind: "Cycling", minutes: 20, rpe: 3, notes: "Private ride" },
+  ];
+  const report = coachingReport(block);
+  assert.equal(report.summary.completed, 3);
+  assert.equal(report.summary.minutes, 205);
+  assert.equal(report.sessions.length, 36);
+  assert.equal(report.conditioning[0].minutes, 20);
+  assert.match(markdownReport(report), /conditioning totalled 20 minutes/);
+  assert.doesNotMatch(JSON.stringify(report), /Private ride/);
+  assert.match(csvTables(report).conditioning!, /"Cycling",20,3,""/);
+  const optedIn = coachingReport(block, { notes: true, symptoms: false });
+  assert.match(csvTables(optedIn).conditioning!, /Private ride/);
+  assert.deepEqual(backup(data).data.blocks[0].conditioning, block.conditioning);
+});

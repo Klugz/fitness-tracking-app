@@ -35,3 +35,12 @@ test("V6 groups by first week, counts isolated moves, stops on send, excludes un
  s=summarize(b);
  assert.equal(s.v6.quick,0);
 });
+
+test("the earliest date is up next after rescheduling, unless there is a draft",async()=>{
+ const {nextSlot}=await import("../lib/schedule");
+ const block=startBlock(notebook(program).blocks[0],"2026-12-22");
+ block.slots[0].scheduled="2026-12-25";
+ assert.equal(nextSlot(block)?.day,"Thursday");
+ block.slots[0].visit=newVisit(block.slots[0],"guided");
+ assert.equal(nextSlot(block)?.day,"Tuesday");
+});

@@ -198,3 +198,24 @@ test("a saved visit survives offline reload and the API stays private", async ({
  await button(page,"Today").click();
  await expect(page.getByText("1 of 39 sessions",{exact:true})).toBeVisible();
 });
+
+test("rescheduling reorders Today and optional exercise stays outside the 36 visits",async({page})=>{
+ await button(page,"Plan").click();
+ await button(page,"Set start date").click();
+ await page.getByRole("dialog").locator('input[type=date]').fill("2026-12-22");
+ await confirmStart(page);
+ await page.getByRole("button",{name:/Technique \+ Strength A/}).click();
+ await field(page,"Scheduled date").fill("2026-12-25");
+ await button(page,"Close").click();
+ await page.getByText(/Optional conditioning · Week 1/).click();
+ await button(page,"Log conditioning").click();
+ await field(page,"Minutes").fill("15");
+ await field(page,"Effort (1–10)").fill("3");
+ await button(page,"Save conditioning").click();
+ await button(page,"Today").click();
+ await expect(page.getByRole("heading",{name:"Footwork + Endurance"})).toBeVisible();
+ await expect(page.getByText("0 of 36 sessions",{exact:true})).toBeVisible();
+ const output=await report(page);
+ expect(output.conditioning?.length).toBe(1);
+ expect(output.summary.minutes).toBe(0);
+});
