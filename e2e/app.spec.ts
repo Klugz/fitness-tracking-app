@@ -82,7 +82,9 @@ test("a saved draft, explicit zero, morning check-in and edit all belong to one 
 test.describe("Phone logging", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test("week six project resumes its timer and links a recap try without double counting", async ({ page }) => {
+  test("week six project resumes its timer and links a recap try without double counting", async ({
+    page,
+  }) => {
     await button(page, "Plan").click();
     await page.getByRole("button", { name: /^Wk\s*06$/i }).click();
     await page.getByRole("button", { name: /Projecting \+ Strength A/ }).click();
@@ -116,7 +118,7 @@ test.describe("Phone logging", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await quickFinish(page, 98, 8);
     const result = await report(page);
-    const log = result.sessions.find(s => s.week === 6 && s.day === "Tuesday")!;
+    const log = result.sessions.find((s) => s.week === 6 && s.day === "Tuesday")!;
     expect(log).toMatchObject({ hard: 3, cap: 6, visit: { extraHard: 1 } });
     expect(log.visit?.sets).toMatchObject([{ exercise: "Ring dip", reps: 7, rir: 3 }]);
     expect(log.visit?.attempts).toHaveLength(2);
@@ -159,14 +161,18 @@ test("plan import preserves history and full restore requires an explicit confir
   const plan: Plan = JSON.parse(await download(page, "Plan template"));
   plan.title = "Second training block";
   await field(page, "Import plan").setInputFiles({
-    name: "plan.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(plan)),
+    name: "plan.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(plan)),
   });
   await button(page, "Create block").click();
   await expect(page.getByText("0 of 36 sessions", { exact: true })).toBeVisible();
   await button(page, "Settings").click();
   await expect(page.getByLabel(/Active training block/).locator("option")).toHaveCount(2);
   await field(page, "Restore backup").setInputFiles({
-    name: "backup.json", mimeType: "application/json", buffer: Buffer.from(backup),
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(backup),
   });
   await expect(button(page, "Confirm restore")).toBeDisabled();
   await page.getByRole("checkbox", { name: /Replace all 2 existing blocks/ }).check();
@@ -175,47 +181,56 @@ test("plan import preserves history and full restore requires an explicit confir
 });
 
 test("a saved visit survives offline reload and the API stays private", async ({ page, context }) => {
- await button(page,"Settings").click();
- await expect(page.getByText(/Offline access ready/)).toBeVisible();
- await button(page,"Today").click();
- await button(page,"Log results").click();
- await confirmStart(page);
- await button(page,"No hard attempts · 0").click();
- await quickFinish(page,60,5);
- await expect(button(page,"On this device")).toBeVisible();
- await context.setOffline(true);
- await page.reload();
- await expect(page.getByText("1 of 36 sessions",{exact:true})).toBeVisible();
- await expect(button(page,"Offline")).toBeVisible();
- await button(page,"Progress").click();
- await page.getByText("Weekly numbers").click();
- await expect(page.getByRole("cell",{name:"60",exact:true})).toBeVisible();
- expect(await page.evaluate(async()=>{try{await fetch("/api/sync");return false}catch{return true}})).toBe(true);
- await context.setOffline(false);
- await button(page,"Plan").click();
- await button(page,"Repeat week").click();
- await button(page,"Add repeat").click();
- await button(page,"Today").click();
- await expect(page.getByText("1 of 39 sessions",{exact:true})).toBeVisible();
+  await button(page, "Settings").click();
+  await expect(page.getByText(/Offline access ready/)).toBeVisible();
+  await button(page, "Today").click();
+  await button(page, "Log results").click();
+  await confirmStart(page);
+  await button(page, "No hard attempts · 0").click();
+  await quickFinish(page, 60, 5);
+  await expect(button(page, "On this device")).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText("1 of 36 sessions", { exact: true })).toBeVisible();
+  await expect(button(page, "Offline")).toBeVisible();
+  await button(page, "Progress").click();
+  await page.getByText("Weekly numbers").click();
+  await expect(page.getByRole("cell", { name: "60", exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(async () => {
+      try {
+        await fetch("/api/sync");
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+  ).toBe(true);
+  await context.setOffline(false);
+  await button(page, "Plan").click();
+  await button(page, "Repeat week").click();
+  await button(page, "Add repeat").click();
+  await button(page, "Today").click();
+  await expect(page.getByText("1 of 39 sessions", { exact: true })).toBeVisible();
 });
 
-test("rescheduling reorders Today and optional exercise stays outside the 36 visits",async({page})=>{
- await button(page,"Plan").click();
- await button(page,"Set start date").click();
- await page.getByRole("dialog").locator('input[type=date]').fill("2026-12-22");
- await confirmStart(page);
- await page.getByRole("button",{name:/Technique \+ Strength A/}).click();
- await field(page,"Scheduled date").fill("2026-12-25");
- await button(page,"Close").click();
- await page.getByText(/Optional conditioning · Week 1/).click();
- await button(page,"Log conditioning").click();
- await field(page,"Minutes").fill("15");
- await field(page,"Effort (1–10)").fill("3");
- await button(page,"Save conditioning").click();
- await button(page,"Today").click();
- await expect(page.getByRole("heading",{name:"Footwork + Endurance"})).toBeVisible();
- await expect(page.getByText("0 of 36 sessions",{exact:true})).toBeVisible();
- const output=await report(page);
- expect(output.conditioning?.length).toBe(1);
- expect(output.summary.minutes).toBe(0);
+test("rescheduling reorders Today and optional exercise stays outside the 36 visits", async ({ page }) => {
+  await button(page, "Plan").click();
+  await button(page, "Set start date").click();
+  await page.getByRole("dialog").locator("input[type=date]").fill("2026-12-22");
+  await confirmStart(page);
+  await page.getByRole("button", { name: /Technique \+ Strength A/ }).click();
+  await field(page, "Scheduled date").fill("2026-12-25");
+  await button(page, "Close").click();
+  await page.getByText(/Optional conditioning · Week 1/).click();
+  await button(page, "Log conditioning").click();
+  await field(page, "Minutes").fill("15");
+  await field(page, "Effort (1–10)").fill("3");
+  await button(page, "Save conditioning").click();
+  await button(page, "Today").click();
+  await expect(page.getByRole("heading", { name: "Footwork + Endurance" })).toBeVisible();
+  await expect(page.getByText("0 of 36 sessions", { exact: true })).toBeVisible();
+  const output = await report(page);
+  expect(output.conditioning?.length).toBe(1);
+  expect(output.summary.minutes).toBe(0);
 });

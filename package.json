@@ -7,10 +7,11 @@
     "dev": "prisma generate && next dev",
     "build": "prisma generate && next build && node scripts/precache.mjs",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "node --import tsx --test --test-isolation=none tests/*.test.ts",
     "db:generate": "prisma generate",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@prisma/client": "^7.0.0",
@@ -38,7 +39,8 @@
     "prisma": "^7",
     "tsx": "^4",
     "typescript": "^5.9",
-    "fake-indexeddb":"^6",
-    "@playwright/test":"^1.58.0"
+    "fake-indexeddb": "^6",
+    "@playwright/test": "^1.58.0",
+    "prettier": "^3.7.0"
   }
 }
