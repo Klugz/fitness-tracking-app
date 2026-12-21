@@ -13,3 +13,14 @@ test-results/
 public/sw.js
 .DS_Store
 backups/
+
+# Private downloads
+crux-*-backup.json
+crux-backup-*.json
+training-report.json
+performance-summary.md
+sessions.csv
+climbing-attempts.csv
+strength-training.csv
+conditioning.csv
+recovery.csv
