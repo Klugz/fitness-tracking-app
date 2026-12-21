@@ -1,0 +1,71 @@
+.crux-transfers,
+.crux-transfer,
+.crux-transfer .ct-preview,
+.crux-transfer .ct-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.crux-transfer { overflow-wrap: anywhere; }
+.crux-transfer .ct-field { gap: 8px; }
+.crux-transfer h2 { margin: 0 0 6px; }
+.crux-transfer p { margin: 0; line-height: 1.6; font-size: .9rem; }
+.crux-transfer .ct-check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding-block: 6px;
+  cursor: pointer;
+  font-size: .9rem;
+}
+.crux-transfer input[type=checkbox] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+.crux-transfer textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  font-size: 1rem;
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgb(0 0 0 / .15);
+  color: var(--text);
+}
+.crux-transfer .ct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.crux-transfer .btn svg { width: 17px; height: 17px; }
+.crux-transfer .ct-picker {
+  position: relative;
+  overflow: hidden;
+}
+.crux-transfer .ct-picker:focus-within,
+.crux-transfer textarea:focus-visible { outline: 2px solid var(--accent); }
+.crux-transfer .ct-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.crux-transfer .ct-preview,
+.crux-transfer details {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.crux-transfer summary { cursor: pointer; font-size: .9rem; }
+.crux-transfer details .ct-actions { margin: 12px 0; }
+.crux-transfer [role=alert] { color: #ffb595; }
+@media (max-width: 540px) {
+  .crux-transfer .ct-actions .btn { width: 100%; justify-content: center; }
+}
