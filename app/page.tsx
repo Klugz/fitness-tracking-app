@@ -28,7 +28,6 @@ import {
   Settings2,
   Smartphone,
   Sun,
-  Target,
   TrendingUp,
   X,
   Zap,
@@ -53,6 +52,7 @@ import {
 } from "../lib/schedule";
 import { applyImport } from "../lib/transfer";
 import { maxSyncBytes } from "../lib/cloud-protocol";
+import { WorkoutDetails } from "../components/WorkoutDetails";
 import { NewPlan } from "../components/NewPlan";
 import Session from "../components/Session";
 import Transfer from "../components/Transfer";
@@ -355,11 +355,51 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
   const progress = Math.round(
     100 * (openEnded ? weekCompleted / (members.length || 1) : completed.length / block.slots.length),
   );
+  const showDetails = due && featured && (!block.start || !block.paused || due.visit?.status === "complete");
+  const overview = (
+    <section className={"card padded overview" + (showDetails ? "" : " overview-summary")}>
+      <div className="split">
+        <h2>{openEnded ? "Weekly progress" : "Block progress"}</h2>
+        <button className="iconbtn" aria-label="Open progress" onClick={() => go("Progress")}>
+          <TrendingUp />
+        </button>
+      </div>
+      <div className="overview-main">
+        {(!openEnded || members.length > 0) && (
+          <div
+            className="ring"
+            style={{ background: "conic-gradient(var(--accent) " + progress + "%, #353d38 0)" }}
+          >
+            <strong>{progress}%</strong>
+          </div>
+        )}
+        <div>
+          <span className="eyebrow">
+            Week {pad(current)} {openEnded ? "· Open-ended" : "/ " + pad(weeks.length)}
+          </span>
+          <h3>{selectedWeek.phase}</h3>
+          <p className="muted">
+            {openEnded && !members.length
+              ? "Rest week"
+              : (openEnded ? weekCompleted : completed.length) +
+                " of " +
+                (openEnded ? members.length : block.slots.length) +
+                " sessions"}
+          </p>
+        </div>
+      </div>
+      {(showDetails || finished || ended) && (
+        <button className="textlink" onClick={viewPlan}>
+          View plan <ArrowRight />
+        </button>
+      )}
+    </section>
+  );
   const planStart = () => modal({ type: "start", id: "", mode: "guided" });
-  const viewPlan = () => {
+  function viewPlan() {
     choose(current);
     go("Plan");
-  };
+  }
   const pageStart = Math.floor((browsed.number - 1) / 12) * 12;
   const summaryStatus = online ? journal.status : "Offline";
   const nav = (
@@ -490,8 +530,7 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                     <div className="hero-inner">
                       <div className="eyebrow">
                         <span className="dot" />
-                        {due.visit ? "In progress" : block.start ? "Today’s session" : "Plan preview"}{" "}
-                        <span className="divider" />{" "}
+                        {due.visit ? "In progress" : "Today’s session"} <span className="divider" />{" "}
                         {due.visit
                           ? dateLabel(due.visit.date, true)
                           : due.scheduled
@@ -575,66 +614,17 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                     </div>
                   )}
                 </section>
-                <div className="columns">
-                  <section className="card calendar">
-                    <div className="split">
-                      <h2>
-                        {!block.start || beforeStart ? "Week 1 preview" : ended ? "Final week" : "This week"}
-                      </h2>
-                      {due || finished || ended ? (
-                        <button className="textlink" onClick={viewPlan}>
-                          View plan <ArrowRight />
-                        </button>
-                      ) : (
-                        block.start && <span className="eyebrow week-label">Week {pad(current)}</span>
-                      )}
-                    </div>
-                    {!members.length && <p className="muted">No sessions this week.</p>}
-                    {members.map((s) => (
-                      <ScheduleRow key={s.id} block={block} slot={s} open={() => show(s)} />
-                    ))}
-                  </section>
-                  <section className="card padded overview">
-                    <div className="split">
-                      <h2>{openEnded ? "Weekly progress" : "Block progress"}</h2>
-                      <button className="iconbtn" aria-label="Open progress" onClick={() => go("Progress")}>
-                        <TrendingUp />
-                      </button>
-                    </div>
-                    <div className="overview-main">
-                      <div
-                        className="ring"
-                        style={{ background: "conic-gradient(var(--accent) " + progress + "%, #353d38 0)" }}
-                      >
-                        <strong>{progress}%</strong>
-                      </div>
-                      <div>
-                        <span className="eyebrow">
-                          Week {pad(current)} {openEnded ? "· Open-ended" : "/ " + pad(weeks.length)}
-                        </span>
-                        <h3>{selectedWeek.phase}</h3>
-                        <p className="muted">
-                          {openEnded ? weekCompleted : completed.length} of{" "}
-                          {openEnded ? members.length : block.slots.length} sessions
-                        </p>
-                      </div>
-                    </div>
-                    <div className="focus">
-                      <Target />
-                      <div>
-                        <strong>Weekly focus</strong>
-                        <p>{selectedWeek.focus}</p>
-                      </div>
-                    </div>
-                  </section>
-                </div>
-                {block.paused && due && (
+                {showDetails && !block.start && (
                   <div className="inline-note">
-                    <Info />{" "}
-                    {block.start
-                      ? "Plan paused. Resume when ready."
-                      : "Plan paused until you choose a start date and confirm readiness."}
+                    <Info /> Your plan is paused until you choose a start date and confirm readiness.
                   </div>
+                )}
+                {showDetails ? (
+                  <WorkoutDetails key={due.id} session={featured} visit={due.visit} climbing={climbing}>
+                    {overview}
+                  </WorkoutDetails>
+                ) : (
+                  overview
                 )}
               </>
             )}

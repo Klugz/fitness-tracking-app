@@ -119,7 +119,6 @@ nav button,
 .date,
 .dayrow,
 .overview-main,
-.focus,
 .iconbtn,
 .tag,
 .inline-note,
@@ -367,9 +366,6 @@ nav button:hover,
   border-top: 1px solid var(--line);
   padding: 16px 0;
 }
-.calendar > .dayrow:nth-child(2) {
-  border-top: 0;
-}
 .dayrow > svg {
   margin-left: auto;
   color: #98a29d;
@@ -412,7 +408,6 @@ nav button:hover,
   line-height: 1.35;
 }
 .daytext > span,
-.focus p,
 .legend {
   font-size: 13px;
   color: var(--muted);
@@ -482,22 +477,36 @@ nav button:hover,
   font-size: 25px;
   margin: 6px 0 4px;
 }
-.focus {
+.overview-summary {
+  margin-top: 22px;
+}
+.overview > .textlink {
+  justify-content: space-between;
   border-top: 1px solid var(--line);
-  padding-top: 18px;
-  align-items: flex-start;
-  gap: 12px;
-  font-size: 14px;
+  padding-top: 14px;
 }
-.focus svg {
-  color: var(--accent);
-  margin-top: 2px;
-  width: 19px;
-  height: 19px;
-}
-.focus p {
-  margin-top: 4px;
-  font-size: 14px;
+@media (min-width: 821px) {
+  .overview-summary {
+    flex-direction: row;
+    align-items: center;
+    gap: 36px;
+  }
+  .overview-summary .overview-main {
+    justify-content: flex-end;
+    flex-direction: row-reverse;
+    margin: 0;
+  }
+  .overview-summary .ring {
+    width: 72px;
+    padding: 6px;
+  }
+  .overview-summary .ring strong {
+    font-size: 19px;
+  }
+  .overview-summary .textlink {
+    border: 0;
+    padding: 0;
+  }
 }
 .inline-note {
   margin-top: 18px;
@@ -1148,10 +1157,6 @@ th {
 }
 .hero .actions > :only-child {
   grid-column: 1/-1;
-}
-.calendar .week-label {
-  margin-top: 0;
-  color: var(--muted);
 }
 .titlebar .date {
   overflow-wrap: anywhere;
