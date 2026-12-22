@@ -4,8 +4,9 @@ import "@fontsource-variable/manrope";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Crux · Climbing journal",
-  description: "Plan bouldering sessions, track your lifts and review each training block.",
+  title: "Crux · Training journal",
+  description:
+    "Build a training plan, follow each session and track climbing, strength and general workouts.",
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Crux", statusBarStyle: "black-translucent" },
 };

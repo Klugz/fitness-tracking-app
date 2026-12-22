@@ -22,6 +22,7 @@ import {
   Pause,
   PencilLine,
   Play,
+  Plus,
   RotateCcw,
   Route,
   Settings2,
@@ -50,6 +51,9 @@ import {
   startBlock,
   visits,
 } from "../lib/schedule";
+import { applyImport } from "../lib/transfer";
+import { maxSyncBytes } from "../lib/cloud-protocol";
+import { NewPlan } from "../components/NewPlan";
 import Session from "../components/Session";
 import Transfer from "../components/Transfer";
 import Account from "../components/Account";
@@ -67,6 +71,7 @@ const tabs = [
 type Tab = (typeof tabs)[number][0];
 type Journal = ReturnType<typeof useJournal>;
 type Intent =
+  | { type: "new" }
   | { type: "start"; id: string; mode: Visit["mode"] }
   | { type: "detail" | "morning"; id: string }
   | { type: "repeat"; week: number };
@@ -320,6 +325,7 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
       return;
     }
     const v = s.visit && s.visit.status !== "skipped" ? { ...s.visit, mode } : newVisit(s, mode);
+    if (!s.visit && mode === "recap" && s.scheduled && s.scheduled < stamp) v.date = s.scheduled;
     if (v.status !== "complete") setBlock(patchSlot(b, s.id, { visit: v }));
     setActive(s.id);
     modal(null);
@@ -327,12 +333,12 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
   }
   function activate(date: string) {
     if (intent?.type !== "start") return;
-    const b = block.start ? { ...block, paused: false } : startBlock(block, date);
+    const b = ensureSchedule(block.start ? { ...block, paused: false } : startBlock(block, date), stamp);
     const scheduled = b.slots.find((s) => s.id === selected?.id);
     if (scheduled && (block.start || date === stamp)) begin(scheduled, intent.mode, b);
     else {
       setBlock(b);
-      if (!block.start) choose(currentPeriod(b, stamp).week);
+      choose(currentPeriod(b, stamp).week);
     }
     modal(null);
   }
@@ -442,6 +448,11 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                   <CalendarDays />
                   {today()}
                 </span>
+              ) : tab === "Plan" ? (
+                <button className="btn primary" onClick={() => modal({ type: "new" })}>
+                  <Plus />
+                  New plan
+                </button>
               ) : (
                 <span className="date">{block.plan.title}</span>
               )}
@@ -471,7 +482,7 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                           View results <ArrowRight />
                         </button>
                         <button className="btn" onClick={() => go("Progress")}>
-                          <TrendingUp /> Progress
+                          <TrendingUp /> See progress
                         </button>
                       </div>
                     </div>
@@ -575,7 +586,7 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                           View plan <ArrowRight />
                         </button>
                       ) : (
-                        <span className="eyebrow week-label">Week {pad(current)}</span>
+                        block.start && <span className="eyebrow week-label">Week {pad(current)}</span>
                       )}
                     </div>
                     {!members.length && <p className="muted">No sessions this week.</p>}
@@ -788,6 +799,29 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
       </main>
       {intent && (
         <Modal close={() => modal(null)}>
+          {intent.type === "new" && (
+            <>
+              <h2 id="modal-title">New plan</h2>
+              <p className="muted">Your current plan and its logs stay available in Settings.</p>
+              <NewPlan
+                plan={block.plan}
+                onCancel={() => modal(null)}
+                onCreate={(plan) => {
+                  const updated = applyImport(data, { kind: "plan", plan });
+                  if (
+                    journal.file?.user &&
+                    new Blob([JSON.stringify(updated)]).size >= maxSyncBytes &&
+                    !window.confirm(
+                      "This notebook exceeds the cloud sync limit. Create it on this device only? Use a shorter or open-ended plan to keep syncing.",
+                    )
+                  )
+                    return;
+                  journal.replace(updated);
+                  window.scrollTo(0, 0);
+                }}
+              />
+            </>
+          )}
           {intent.type === "start" && <Start start={activate} block={block} />}
           {intent.type === "repeat" && (
             <>
@@ -856,9 +890,14 @@ function SessionInfo({
   return (
     <>
       <div className="eyebrow">
-        Week {s.week} · {s.day}
+        Week {s.week} · {s.scheduled ? dateLabel(s.scheduled, true) : s.day}
       </div>
       <h2 id="modal-title">{p.title}</h2>
+      {s.scheduled && !v && s.scheduled > localDay() && (
+        <p className="muted">
+          This session is scheduled for {dateLabel(s.scheduled, true)}. Starting now will log it early.
+        </p>
+      )}
       <p className="muted">
         {p.minutes} · Effort {p.effort}/10 {b.plan.sport !== "general" && <> · {p.cap} hard tries max</>}
       </p>

@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Crux · Climbing training",
+    name: "Crux · Training journal",
     short_name: "Crux",
-    description: "Follow a climbing plan, log sessions and track progress at the wall or offline.",
+    description: "Follow a training plan, log sessions and track progress online or offline.",
     start_url: "/",
     scope: "/",
     display: "standalone",

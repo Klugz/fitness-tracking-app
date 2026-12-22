@@ -1,0 +1,148 @@
+.form,
+.editor,
+.item,
+.days {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.form {
+  gap: 15px;
+  font-size: 14px;
+}
+.form input,
+.form select,
+.form textarea {
+  width: 100%;
+}
+.form textarea {
+  resize: vertical;
+}
+.tabs,
+.dayButtons,
+.row,
+.footer {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.row {
+  gap: 10px;
+  align-items: end;
+}
+.tabs {
+  gap: 4px;
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 13px;
+}
+.tabs button,
+.dayButtons button {
+  border-radius: 9px;
+  color: var(--muted);
+  min-height: 40px;
+  padding: 5px;
+  font-weight: 750;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.tabs button[aria-pressed="true"] {
+  color: var(--text);
+  background: #2c322f;
+}
+.days {
+  gap: 8px;
+}
+.dayButtons {
+  gap: 5px;
+}
+.dayButtons button {
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.dayButtons button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #293422;
+  border-color: var(--accent);
+}
+.session {
+  border: 1px solid #353c37;
+  border-radius: 14px;
+}
+.heading {
+  width: 100%;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border-radius: 14px;
+  font-weight: 750;
+}
+.heading small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-weight: 500;
+  color: var(--muted);
+}
+.heading[aria-expanded="true"] {
+  color: var(--accent);
+}
+.heading[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.editor {
+  gap: 12px;
+  padding: 0 14px 14px;
+}
+.editor > button {
+  justify-self: start;
+}
+.item {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 12px;
+  gap: 9px;
+}
+.help {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.footer {
+  gap: 10px;
+  position: sticky;
+  bottom: -1px;
+  padding-block: 12px 4px;
+  margin-top: -5px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  grid-template-columns: 2fr 3fr;
+}
+.footer button {
+  padding-inline: 8px;
+}
+@media (max-width: 410px) {
+  .form {
+    gap: 12px;
+  }
+  .row {
+    gap: 6px;
+  }
+  .editor .row input {
+    padding-inline: 7px;
+  }
+  .editor label {
+    font-size: 13px;
+  }
+  .dayButtons {
+    gap: 3px;
+  }
+  .tabs button,
+  .dayButtons button {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+}
