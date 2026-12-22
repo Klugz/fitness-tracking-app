@@ -1,13 +1,22 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { Download, FileJson, Upload } from "lucide-react";
-import type { Data } from "../lib/model";
+import type { Data, Plan } from "../lib/model";
+import { maxSyncBytes } from "../lib/cloud-protocol";
 import { localDay } from "../lib/schedule";
 import { applyImport, backup, coachingReport, csvTables, markdownReport, previewImport, type Preview } from "../lib/transfer";
 import "./transfer.css";
 
 type Props = { data: Data; onReplace: (data: Data) => void };
+
+function planDetails(plan: Plan) {
+  const count = plan.weeks.reduce((n, w) => n + w.sessions.length, 0);
+  const n = plan.weeks.length;
+  const type = plan.sport === "general" ? "General training" : "Climbing";
+  const cadence = plan.duration === "open" ? `Open-ended · ${n}-week cycle` : `${n} ${n === 1 ? "week" : "weeks"}`;
+  return `${type} · ${cadence} · ${count} ${count === 1 ? "session" : "sessions"}${plan.duration === "open" ? " per cycle" : ""}`;
+}
 
 function download(file: string, body: string, type: string) {
   const a = document.createElement("a");
@@ -38,8 +47,9 @@ function Coaching({ data, onReplace }: Props) {
         <h2>Export for coaching</h2>
         <p className="muted">{block.plan.title} · {summary.completed} of {sessions.length} sessions completed</p>
       </div>
-      <p className="muted">{summary.attempts} logged attempts · {drafts} drafts · {missing} morning check-ins missing</p>
-      <label className="ct-field">Block reflection
+      {report.duration === "open" && <p className="muted">Open-ended · {block.plan.weeks.length}-week cycle · Report through week {summary.weeks.length}</p>}
+      <p className="muted">{report.sport === "general" ? `${summary.sets} sets · ${summary.reps} reps` : `${summary.attempts} logged attempts`} · {drafts} drafts · {missing} morning check-ins missing</p>
+      <label className="ct-field">{report.duration === "open" ? "Training reflection" : "Block reflection"}
         <textarea rows={3} maxLength={5000} value={block.reflection}
           placeholder="What changed? What would you like to work on next?"
           onChange={e => {
@@ -51,7 +61,7 @@ function Coaching({ data, onReplace }: Props) {
       <div>
         <label className="ct-check">
           <input type="checkbox" checked={notes} onChange={e => setNotes(e.target.checked)} />
-          Include notes, reflection, names and setup labels
+          Include notes, reflection, {report.sport === "climbing" ? "problem names and " : ""}setup labels
         </label>
         <label className="ct-check">
           <input type="checkbox" checked={symptoms} onChange={e => setSymptoms(e.target.checked)} />
@@ -84,6 +94,8 @@ function ImportFile({ kind, data, onReplace }: Props & { kind: Preview["kind"] }
   const isPlan = kind === "plan";
   const active = data.blocks.find(b => b.id === data.activeId)!;
   const label = isPlan ? "Import plan" : "Restore backup";
+  const candidate = useMemo(() => preview ? applyImport(data, preview) : null, [preview, data]);
+  const large = useMemo(() => candidate && new Blob([JSON.stringify(candidate)]).size + 100 > maxSyncBytes, [candidate]);
 
   async function read(e: ChangeEvent<HTMLInputElement>) {
     const file = e.currentTarget.files?.[0];
@@ -107,7 +119,7 @@ function ImportFile({ kind, data, onReplace }: Props & { kind: Preview["kind"] }
       <div>
         <h2>{isPlan ? "Next training block" : "Full backup"}</h2>
         <p className="muted">{isPlan
-          ? "Use the active plan as a JSON template. Importing a new plan keeps your past results."
+          ? "Download the active plan as a JSON template. Import a fixed plan or a repeating cycle. Past results stay in their original block."
           : "Keep this file private. It includes every block, session, note and symptom, regardless of the coaching options above."}</p>
       </div>
       <div className="ct-actions">
@@ -126,7 +138,7 @@ function ImportFile({ kind, data, onReplace }: Props & { kind: Preview["kind"] }
           {preview.kind === "plan" ? (
             <>
               <strong>{preview.plan.title} · {preview.plan.version}</strong>
-              <p>{preview.plan.weeks.length} weeks · {preview.plan.weeks.reduce((n, w) => n + w.sessions.length, 0)} sessions. This becomes your active block and starts paused.</p>
+              <p>{planDetails(preview.plan)}. This becomes your active block and starts paused.</p>
               {data.blocks.some(b => b.plan.title === preview.plan.title && b.plan.version === preview.plan.version) && (
                 <p className="muted">This title and version already exist. Continuing creates a separate block.</p>
               )}
@@ -134,17 +146,18 @@ function ImportFile({ kind, data, onReplace }: Props & { kind: Preview["kind"] }
           ) : (
             <>
               <strong>{preview.data.blocks.length} blocks · {preview.data.blocks.flatMap(b => b.slots).filter(s => s.visit?.status === "complete").length} completed visits</strong>
-              <p>Active plan after restore · {preview.data.blocks.find(b => b.id === preview.data.activeId)?.plan.title}</p>
+              <p>Active plan after restore · {candidate?.blocks.find(b => b.id === candidate.activeId)?.plan.title}</p>
               <label className="ct-check">
                 <input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />
                 Replace all {data.blocks.length} existing blocks, including any changes that sync to my account.
               </label>
             </>
           )}
+          {large && <p role="alert">This notebook may exceed the 3.5 MB cloud sync limit. You can still keep a local copy. Download a full backup before continuing.</p>}
           <div className="ct-actions">
             <button className="btn" onClick={() => setPreview(null)}>Cancel</button>
             <button className="btn primary" disabled={!isPlan && !replace} onClick={() => {
-              onReplace(applyImport(data, preview));
+              if (candidate) onReplace(candidate);
               setPreview(null);
             }}>{isPlan ? "Create block" : "Confirm restore"}</button>
           </div>
