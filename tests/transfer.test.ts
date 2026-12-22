@@ -3,7 +3,14 @@ import test from "node:test";
 import { program } from "../lib/program";
 import { weekdays, type Plan } from "../lib/model";
 import { ensureSchedule, newVisit, notebook, repeatWeek, startBlock } from "../lib/schedule";
-import { applyImport, backup, coachingReport, csvTables, markdownReport, previewImport } from "../lib/transfer";
+import {
+  applyImport,
+  backup,
+  coachingReport,
+  csvTables,
+  markdownReport,
+  previewImport,
+} from "../lib/transfer";
 
 function sample() {
   const data = notebook(program);
@@ -11,23 +18,59 @@ function sample() {
   const [easy, test, skipped, project, draft] = block.slots;
   block.reflection = "Private reflection";
   easy.visit = {
-    ...newVisit(easy, "recap"), status: "complete", minutes: 55, rpe: 4,
-    symptom: "Private symptoms", morning: "Private check", notes: '=note,"Private"\nnew line',
+    ...newVisit(easy, "recap"),
+    status: "complete",
+    minutes: 55,
+    rpe: 4,
+    symptom: "Private symptoms",
+    morning: "Private check",
+    notes: '=note,"Private"\nnew line',
     sets: [
       { exercise: "Ring dip", index: 0, load: "Private setup", reps: 5, rir: 3 },
       { exercise: "Split squat", index: 0, load: "12.5 kg", reps: 10, rir: 2 },
     ],
   };
   test.visit = {
-    ...newVisit(test, "guided"), status: "complete", minutes: 60, rpe: 5,
-    benchmark: "Private location", clean: 0, cuts: null, fall: 2, circuits: [12, 10],
+    ...newVisit(test, "guided"),
+    status: "complete",
+    minutes: 60,
+    rpe: 5,
+    benchmark: "Private location",
+    clean: 0,
+    cuts: null,
+    fall: 2,
+    circuits: [12, 10],
   };
   skipped.visit = { ...newVisit(skipped, "recap"), status: "skipped" };
   project.visit = {
-    ...newVisit(project, "guided"), status: "complete", minutes: 90, rpe: 8,
-    extraHard: 2, attempts: [
-      { id: "1", problemId: "p", name: "Private name", angle: "Slab", grade: "V6", time: 12, hard: true, outcome: "isolated", reason: "Feet cut" },
-      { id: "2", problemId: "p", name: "Private name", angle: "Slab", grade: "V6", time: 16, hard: true, outcome: "send", reason: "" },
+    ...newVisit(project, "guided"),
+    status: "complete",
+    minutes: 90,
+    rpe: 8,
+    extraHard: 2,
+    attempts: [
+      {
+        id: "1",
+        problemId: "p",
+        name: "Private name",
+        angle: "Slab",
+        grade: "V6",
+        time: 12,
+        hard: true,
+        outcome: "isolated",
+        reason: "Feet cut",
+      },
+      {
+        id: "2",
+        problemId: "p",
+        name: "Private name",
+        angle: "Slab",
+        grade: "V6",
+        time: 16,
+        hard: true,
+        outcome: "send",
+        reason: "",
+      },
     ],
   };
   draft.visit = newVisit(draft, "guided");
@@ -49,7 +92,10 @@ test("report retains metrics and aliases across attempts without disclosing pers
   assert.equal(report.sessions[3].hard, 4);
   assert.equal(report.sessions[1].visit?.clean, 0);
   assert.equal(report.sessions[1].visit?.cuts, null);
-  assert.deepEqual(report.sessions.slice(0, 6).map(s => s.hard), [0, 0, null, 4, null, null]);
+  assert.deepEqual(
+    report.sessions.slice(0, 6).map((s) => s.hard),
+    [0, 0, null, 4, null, null],
+  );
   assert.equal(block.slots[0].visit?.symptom, "Private symptoms");
 });
 
@@ -76,7 +122,7 @@ test("a plan creates a fresh paused block only on confirmation, and backups pres
   assert.deepEqual(updated.blocks[0], current.blocks[0]);
   assert.equal(updated.activeId, updated.blocks[1].id);
   assert.equal(updated.blocks[1].paused, true);
-  assert.ok(updated.blocks[1].slots.every(s => !s.visit && !s.scheduled));
+  assert.ok(updated.blocks[1].slots.every((s) => !s.visit && !s.scheduled));
   const full = previewImport(JSON.stringify(backup(updated)), "backup");
   assert.deepEqual(applyImport(notebook(program), full), updated);
 });
@@ -115,17 +161,31 @@ test("conditioning is separate from climbing totals and keeps notes private by d
 
 function flexible(): Plan {
   return {
-    version: "general-1", title: "Running and strength", sport: "general", duration: "open",
+    version: "general-1",
+    title: "Running and strength",
+    sport: "general",
+    duration: "open",
     weeks: [
       {
-        number: 1, phase: "Base", focus: "Comfortable movement", light: false,
-        sessions: weekdays.map(day => ({
-          day, title: day === "Sunday" ? "Tempo" : "Easy", subtitle: "", minutes: "35 min", effort: "5/10",
-          cap: 0, rounds: 0, moves: 0, starts: 0, lifts: [],
+        number: 1,
+        phase: "Base",
+        focus: "Comfortable movement",
+        light: false,
+        sessions: weekdays.map((day) => ({
+          day,
+          title: day === "Sunday" ? "Tempo" : "Easy",
+          subtitle: "",
+          minutes: "35 min",
+          effort: "5/10",
+          cap: 0,
+          rounds: 0,
+          moves: 0,
+          starts: 0,
+          lifts: [],
           steps: [{ kind: "exercise", title: "Walk", detail: "Easy pace", duration: "10 min", rest: 0 }],
         })),
       },
-      {number: 2, phase: "Rest", focus: "Rest week", light: true, sessions: []},
+      { number: 2, phase: "Rest", focus: "Rest week", light: true, sessions: [] },
     ],
   };
 }
@@ -140,8 +200,13 @@ test("open general plans retain real weeks, complete rest weeks and exercise dat
   assert.equal(slot.day, "Sunday");
   assert.equal(slot.week, 3);
   slot.visit = {
-    ...newVisit(slot, "guided"), status: "complete", minutes: 35, rpe: 5, completedSteps: [0],
-    notes: "Private", sets: [{ exercise: "Squat", index: 0, load: "20 kg", reps: 8, rir: 2 }],
+    ...newVisit(slot, "guided"),
+    status: "complete",
+    minutes: 35,
+    rpe: 5,
+    completedSteps: [0],
+    notes: "Private",
+    sets: [{ exercise: "Squat", index: 0, load: "20 kg", reps: 8, rir: 2 }],
   };
   updated.blocks[1] = block;
   const full = previewImport(JSON.stringify(backup(updated)), "backup");
@@ -150,7 +215,10 @@ test("open general plans retain real weeks, complete rest weeks and exercise dat
   assert.equal(report.sport, "general");
   assert.equal(report.duration, "open");
   assert.equal(report.plan.weeks.length, 2);
-  assert.deepEqual(report.summary.weeks.map(w => w.templateWeek), [1, 2, 1, 2]);
+  assert.deepEqual(
+    report.summary.weeks.map((w) => w.templateWeek),
+    [1, 2, 1, 2],
+  );
   assert.equal(report.summary.weeks[2].load, 175);
   assert.equal(report.summary.weeks[3].scheduled, 0);
   assert.equal(report.sessions[13].templateWeek, 1);
@@ -198,10 +266,10 @@ test("legacy backups without duration or sport remain lossless and default to fi
 test("cycling climbing templates use each logical week’s prescription and attempts", () => {
   const plan: Plan = { ...program, duration: "open", weeks: program.weeks.slice(0, 2) };
   const block = ensureSchedule(startBlock(notebook(plan).blocks[0], "2026-12-21"), "2027-01-04");
-  const tuesday = block.slots.find(s => s.week === 4 && s.day === "Tuesday")!;
+  const tuesday = block.slots.find((s) => s.week === 4 && s.day === "Tuesday")!;
   tuesday.visit = { ...newVisit(tuesday, "recap"), status: "complete", extraHard: 3 };
   const report = coachingReport(block);
-  assert.equal(report.sessions.find(s => s.id === tuesday.id)?.cap, 4);
+  assert.equal(report.sessions.find((s) => s.id === tuesday.id)?.cap, 4);
   assert.equal(report.summary.weeks[3].templateWeek, 2);
   assert.equal(report.summary.weeks[3].hard, 3);
   assert.match(markdownReport(report), /Hard tries/);
@@ -210,7 +278,7 @@ test("cycling climbing templates use each logical week’s prescription and atte
 test("fixed templates can span 520 weeks and reject a 521st", () => {
   const plan = flexible();
   plan.duration = "fixed";
-  plan.weeks = Array.from({length: 520}, (_, i) => ({ ...plan.weeks[i % 2], number: i + 1 }));
+  plan.weeks = Array.from({ length: 520 }, (_, i) => ({ ...plan.weeks[i % 2], number: i + 1 }));
   const next = applyImport(sample(), previewImport(JSON.stringify(plan), "plan"));
   assert.equal(coachingReport(next.blocks[1]).summary.weeks.length, 520);
   plan.weeks.push({ ...plan.weeks[0], number: 521 });
