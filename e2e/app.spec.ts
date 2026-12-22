@@ -44,6 +44,7 @@ async function quickFinish(page: Page, minutes: number, effort: number) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-22T15:00:00Z"));
   await page.goto("/");
   await expect(button(page, "Start session")).toBeVisible();
 });
@@ -122,7 +123,7 @@ test.describe("Phone logging", () => {
     expect(log).toMatchObject({ hard: 3, cap: 6, visit: { extraHard: 1 } });
     expect(log.visit?.sets).toMatchObject([{ exercise: "Ring dip", reps: 7, rir: 3 }]);
     expect(log.visit?.attempts).toHaveLength(2);
-    expect(log.visit?.attempts[0].problemId).toBe(log.visit?.attempts[1].problemId);
+    expect(log.visit?.attempts?.[0].problemId).toBe(log.visit?.attempts?.[1].problemId);
     expect(result.summary.v6).toMatchObject({ tried: 1, quick: 1, angles: 1 });
     expect(JSON.stringify(result)).not.toContain("Purple arete");
   });
@@ -214,7 +215,7 @@ test("a saved visit survives offline reload and the API stays private", async ({
   await expect(page.getByText("1 of 39 sessions", { exact: true })).toBeVisible();
 });
 
-test("rescheduling reorders Today and optional exercise stays outside the 36 visits", async ({ page }) => {
+test("rescheduling clears Today and optional exercise stays outside the 36 visits", async ({ page }) => {
   await button(page, "Plan").click();
   await button(page, "Set start date").click();
   await page.getByRole("dialog").locator("input[type=date]").fill("2026-12-22");
@@ -228,7 +229,8 @@ test("rescheduling reorders Today and optional exercise stays outside the 36 vis
   await field(page, "Effort (1–10)").fill("3");
   await button(page, "Save conditioning").click();
   await button(page, "Today").click();
-  await expect(page.getByRole("heading", { name: "Footwork + Endurance" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rest day" })).toBeVisible();
+  await expect(button(page, "Start session")).toHaveCount(0);
   await expect(page.getByText("0 of 36 sessions", { exact: true })).toBeVisible();
   const output = await report(page);
   expect(output.conditioning?.length).toBe(1);

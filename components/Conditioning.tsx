@@ -45,8 +45,9 @@ function WeekLog({ block, week, save }: Props) {
       </summary>
       <div className="stack">
         <p className="muted">
-          Once cleared, walk or cycle at conversational pace for 15–20 minutes. Add 5 minutes after a
-          comfortable week, up to 35. These activities stay separate from climbing visits.
+          {block.plan.sport !== "general" &&
+            "Once cleared, walk or cycle at conversational pace for 15–20 minutes. Add 5 minutes after a comfortable week, up to 35. "}
+          These activities are tracked separately from scheduled sessions.
         </p>
         {current.map((entry) => (
           <div className="split flex-wrap" key={entry.id}>

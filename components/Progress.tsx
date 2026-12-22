@@ -12,7 +12,7 @@ import {
 } from "recharts";
 import { ArrowUpRight, Download } from "lucide-react";
 import { summarize } from "../lib/metrics";
-import { dateLabel, visits } from "../lib/schedule";
+import { currentPeriod, dateLabel, localDay, prescription, visits } from "../lib/schedule";
 import { type Block, type Slot, hardTries } from "../lib/model";
 
 function Table({ head, rows }: { head: string[]; rows: (string | number | null)[][] }) {
@@ -52,8 +52,11 @@ export default function Progress({
   const summary = summarize(block),
     vs = visits(block),
     six = summary.v6;
+  const climbing = block.plan.sport !== "general";
+  const ongoing = block.plan.duration === "open";
   const [view, pick] = useState("Overview");
-  const [measure, change] = useState("hard");
+  const [measure, change] = useState(climbing ? "hard" : "minutes");
+  const [showAll, setShowAll] = useState(false);
   const [test, chooseTest] = useState("");
   const [lift, chooseLift] = useState("");
   const [equipment, setEquipment] = useState("");
@@ -65,6 +68,14 @@ export default function Progress({
         (v.clean != null || v.cuts != null || v.fall != null),
     );
   const lifts = unique(vs.flatMap((v) => v.sets.map((s) => s.exercise)));
+  const hasLifts =
+    lifts.length > 0 || block.plan.weeks.some((w) => w.sessions.some((s) => s.lifts.length > 0));
+  const tabs = [
+    "Overview",
+    ...(climbing ? ["Climbing", "Technique"] : []),
+    ...(hasLifts || climbing ? ["Strength"] : []),
+    "Recovery",
+  ];
   const exercise = lift || lifts[0];
   const work = vs.flatMap((v) =>
     v.sets
@@ -83,24 +94,46 @@ export default function Progress({
   const weekly = summary.weeks.map((w) => ({
     ...w,
     minutes: w.completed ? w.minutes : null,
-    load: w.completed
-      ? vs.filter((v) => v.week === w.week).reduce((n, v) => n + (v.minutes || 0) * (v.rpe || 0), 0)
-      : null,
+    sets: w.sets || null,
+    reps: w.sets ? w.reps : null,
   }));
+  // A cycle can be materialized months in advance. Keep the default chart
+  // around the active week or the latest log, not the last generated date.
+  const through = vs.reduce(
+    (week, visit) => Math.max(week, visit.week),
+    currentPeriod(block, localDay()).week,
+  );
+  const rangeStart = Math.max(0, Math.min(weekly.length - 12, through - 12));
+  const canZoom = weekly.length > 12;
+  const range = canZoom && !showAll ? weekly.slice(rangeStart, rangeStart + 12) : weekly;
   const title = (
-    { hard: "Hard attempts", minutes: "Minutes", rpe: "Average effort", load: "Training load" } as Record<
-      string,
-      string
-    >
+    {
+      hard: "Hard attempts",
+      minutes: "Minutes",
+      rpe: "Average effort",
+      load: "Training load",
+      sets: "Work sets",
+      reps: "Repetitions",
+      completed: "Completed sessions",
+    } as Record<string, string>
   )[measure];
   return (
     <div className="stack">
       <div className="stats">
         {[
-          ["Sessions", summary.completed + " / " + block.slots.length],
+          ["Sessions", ongoing ? summary.completed : summary.completed + " / " + block.slots.length],
           ["Training time", Math.floor(summary.minutes / 60) + "h " + (summary.minutes % 60) + "m"],
-          ["Named sends", summary.sends],
-          ["V6 in ≤5 tries", six.quick + " / 3"],
+          ...(climbing
+            ? [
+                ["Named sends", summary.sends],
+                ["V6 in ≤5 tries", ongoing ? six.quick : six.quick + " / 3"],
+              ]
+            : [
+                ["Average effort", summary.averageRpe === null ? "—" : summary.averageRpe + " / 10"],
+                hasLifts
+                  ? ["Work sets", summary.sets]
+                  : ["Active weeks", weekly.filter((w) => w.completed).length],
+              ]),
         ].map(([k, v]) => (
           <div key={k} className="card">
             <small>{k}</small>
@@ -109,7 +142,7 @@ export default function Progress({
         ))}
       </div>
       <div className="view-tabs">
-        {["Overview", "Climbing", "Technique", "Strength", "Recovery"].map((t) => (
+        {tabs.map((t) => (
           <button key={t} aria-pressed={view === t} onClick={() => pick(t)}>
             {t}
           </button>
@@ -126,10 +159,13 @@ export default function Progress({
                 value={measure}
                 onChange={(e) => change(e.target.value)}
               >
-                <option value="hard">Hard attempts</option>
+                {climbing && <option value="hard">Hard attempts</option>}
+                <option value="completed">Sessions</option>
                 <option value="minutes">Duration</option>
                 <option value="rpe">Session RPE</option>
                 <option value="load">Training load</option>
+                {hasLifts && <option value="sets">Work sets</option>}
+                {hasLifts && <option value="reps">Repetitions</option>}
               </select>
             </div>
             <div className="legend">
@@ -141,10 +177,15 @@ export default function Progress({
                   Planned maximum
                 </>
               )}
+              {canZoom && (
+                <button className="textlink" onClick={() => setShowAll(!showAll)}>
+                  {showAll ? "Show 12 weeks" : "Show all weeks"}
+                </button>
+              )}
             </div>
             <div style={{ height: 220, width: "100%", minWidth: 0 }}>
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <ComposedChart data={weekly} margin={{ top: 12, right: 12, left: -30, bottom: 0 }}>
+                <ComposedChart data={range} margin={{ top: 12, right: 12, left: -20, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="#303632" strokeDasharray="3 5" />
                   <XAxis
                     dataKey="week"
@@ -196,24 +237,35 @@ export default function Progress({
             </div>
             <p className="muted">
               {!vs.length ? "Log a session to see actuals. " : ""}
+              {canZoom && !showAll ? `Showing weeks ${rangeStart + 1}–${rangeStart + 12}. ` : ""}
               {measure === "hard"
                 ? "The limit is a ceiling. Weeks with no logs stay blank."
                 : measure === "load"
                   ? "Sum of session minutes × whole-session effort. Compare similar weeks."
-                  : "Completed visits only, grouped by scheduled week."}
+                  : measure === "sets" || measure === "reps"
+                    ? "Only sets with a recorded rep count are included."
+                    : "Completed visits only, grouped by scheduled week."}
             </p>
             <details>
               <summary>Weekly numbers</summary>
               <Table
-                head={["Week", "Visits", "Minutes", "Effort", "Hard", "Cap", "Off Tuesday"]}
+                head={[
+                  "Week",
+                  "Visits",
+                  "Minutes",
+                  "Effort",
+                  "Load",
+                  ...(climbing ? ["Hard", "Cap", "Hard tries on easy days"] : []),
+                  ...(hasLifts ? ["Sets", "Reps"] : []),
+                ]}
                 rows={weekly.map((w) => [
                   w.week,
-                  w.completed + "/" + w.scheduled,
+                  w.scheduled ? w.completed + "/" + w.scheduled : "Rest",
                   w.minutes,
                   w.rpe,
-                  w.hard,
-                  w.cap,
-                  w.completed ? w.outside : null,
+                  w.load,
+                  ...(climbing ? [w.hard, w.cap, w.completed ? w.outside : null] : []),
+                  ...(hasLifts ? [w.sets, w.reps] : []),
                 ])}
               />
             </details>
@@ -222,7 +274,7 @@ export default function Progress({
             <section className="card padded stack">
               <h2>Optional conditioning</h2>
               <p className="muted">
-                {conditioning.reduce((n, c) => n + c.minutes, 0)} minutes outside climbing sessions.
+                {conditioning.reduce((n, c) => n + c.minutes, 0)} minutes outside scheduled sessions.
               </p>
               <Table
                 head={["Date", "Week", "Activity", "Minutes", "Effort"]}
@@ -230,25 +282,30 @@ export default function Progress({
               />
             </section>
           )}
-          <section className="card padded stack">
-            <div className="split">
-              <h2>V6 consistency</h2>
-              <button className="textlink" onClick={() => pick("Climbing")}>
-                Breakdown <ArrowUpRight />
-              </button>
-            </div>
-            <p className="muted">
-              Send three different V6s in five attempts or fewer across at least two angles. So far,{" "}
-              {six.quick} sends across {six.angles} angles.
-            </p>
-            <Table
-              head={["First tried", "Tried", "In ≤5", "Pending"]}
-              rows={summary.cohorts.map((c) => ["Wk " + c.period, c.tried, c.quick, c.pending])}
-            />
-          </section>
+          {climbing ? (
+            <section className="card padded stack">
+              <div className="split">
+                <h2>V6 consistency</h2>
+                <button className="textlink" onClick={() => pick("Climbing")}>
+                  Breakdown <ArrowUpRight />
+                </button>
+              </div>
+              <p className="muted">
+                {!ongoing &&
+                  "Send three different V6s in five attempts or fewer across at least two angles. "}
+                {six.quick} sends within five tries across {six.angles} angles.
+              </p>
+              <Table
+                head={["First tried", "Tried", "In ≤5", "Pending"]}
+                rows={summary.cohorts.map((c) => ["Wk " + c.period, c.tried, c.quick, c.pending])}
+              />
+            </section>
+          ) : (
+            <WorkoutSummary block={block} />
+          )}
         </>
       )}
-      {view === "Climbing" && (
+      {climbing && view === "Climbing" && (
         <>
           <div className="stats">
             {[
@@ -330,7 +387,7 @@ export default function Progress({
           </section>
         </>
       )}
-      {view === "Technique" && (
+      {climbing && view === "Technique" && (
         <section className="card padded stack">
           <div className="split">
             <h2>Footwork tests</h2>
@@ -419,7 +476,7 @@ export default function Progress({
               rows={vs.filter((v) => v.circuits.length).map((v) => [v.week, v.circuits.join(" · "), v.rpe])}
             />
           ) : (
-            <p className="muted">Record Thursday’s rounds to compare endurance.</p>
+            <p className="muted">Record circuit rounds to compare endurance.</p>
           )}
         </section>
       )}
@@ -427,8 +484,8 @@ export default function Progress({
         <section className="card padded stack">
           <h2>Strength log</h2>
           <p className="muted">
-            Compare reps at the same load and similar reps in reserve (RIR). Log work sets after climbing to
-            start a comparison.
+            Compare reps at the same load and similar reps in reserve (RIR). Log work sets to start a
+            comparison.
           </p>
           {lifts.length > 0 && (
             <>
@@ -484,7 +541,8 @@ export default function Progress({
                 onClick={() => open(block.slots.find((s) => s.id === v.id)!)}
               >
                 <strong>
-                  {dateLabel(v.date, true)} · RPE {v.rpe} · {hardTries(v)} hard tries
+                  {dateLabel(v.date, true)} · RPE {v.rpe} ·{" "}
+                  {climbing ? hardTries(v) + " hard tries" : v.minutes + " min"}
                 </strong>
                 <span>During · {v.symptom || "—"}</span>
                 <span>Next morning · {v.morning || "Pending"}</span>
@@ -497,5 +555,39 @@ export default function Progress({
         Export and backup options
       </button>
     </div>
+  );
+}
+
+function WorkoutSummary({ block }: { block: Block }) {
+  const groups = new Map<string, { count: number; minutes: number; ratings: number[] }>();
+  for (const slot of block.slots) {
+    const visit = slot.visit;
+    if (visit?.status !== "complete") continue;
+    const title = prescription(block, slot).title;
+    const item = groups.get(title) ?? { count: 0, minutes: 0, ratings: [] };
+    item.count++;
+    item.minutes += visit.minutes ?? 0;
+    if (visit.rpe !== null) item.ratings.push(visit.rpe);
+    groups.set(title, item);
+  }
+  return (
+    <section className="card padded stack">
+      <h2>By workout</h2>
+      {groups.size ? (
+        <Table
+          head={["Workout", "Visits", "Total min", "Avg. effort"]}
+          rows={[...groups].map(([title, item]) => [
+            title,
+            item.count,
+            item.minutes,
+            item.ratings.length
+              ? (item.ratings.reduce((n, value) => n + value, 0) / item.ratings.length).toFixed(1)
+              : null,
+          ])}
+        />
+      ) : (
+        <p className="muted">Finish a session to compare training time and effort by workout.</p>
+      )}
+    </section>
   );
 }

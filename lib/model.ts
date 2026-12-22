@@ -3,12 +3,21 @@ import { z } from "zod";
 const id = z.string().min(1).max(128);
 const text = z.string().max(5000);
 const count = z.int().min(0).max(10000);
-const day = z.enum(["Tuesday", "Thursday", "Saturday"]);
+export const weekdays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+const day = z.enum(weekdays);
 const stepSchema = z.object({
   title: text,
   detail: text,
   duration: text,
-  kind: z.enum(["warmup", "drill", "project", "benchmark", "circuit", "sequence", "strength"]),
+  kind: z.enum(["warmup", "drill", "project", "benchmark", "circuit", "sequence", "strength", "exercise"]),
   rest: count,
 });
 const liftSchema = z.object({ name: text, sets: count.min(1).max(20), reps: text, rest: count, note: text });
@@ -31,16 +40,23 @@ const weekSchema = z
     phase: text,
     focus: text,
     light: z.boolean(),
-    sessions: z.array(prescriptionSchema).min(1).max(3),
+    sessions: z.array(prescriptionSchema).max(7),
   })
   .refine((w) => new Set(w.sessions.map((s) => s.day)).size === w.sessions.length, "Duplicate day in week");
 export const planSchema = z
   .object({
     version: id,
     title: text.min(1),
-    weeks: z.array(weekSchema).min(1).max(52),
+    // Legacy notebooks omit both fields. Keep them optional for lossless sync and restore.
+    duration: z.enum(["fixed", "open"]).optional(),
+    sport: z.enum(["climbing", "general"]).optional(),
+    weeks: z.array(weekSchema).min(1).max(520),
   })
+  .refine((p) => p.weeks.some((w) => w.sessions.length > 0), "Include at least one session")
   .refine((p) => p.weeks.every((w, i) => w.number === i + 1), "Number weeks consecutively from 1");
+export function templateIndex(plan: Plan, week: number) {
+  return plan.duration === "open" ? (week - 1) % plan.weeks.length : week - 1;
+}
 const attemptSchema = z.object({
   id,
   time: z.number(),
@@ -122,7 +138,7 @@ const blockSchema = z
   .refine(
     (b) =>
       b.slots.every((s) => {
-        const p = b.plan.weeks[s.week - 1]?.sessions.find((a) => a.day === s.day);
+        const p = b.plan.weeks[templateIndex(b.plan, s.week)]?.sessions.find((a) => a.day === s.day);
         return (
           !!p &&
           (!s.visit ||

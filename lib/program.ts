@@ -213,5 +213,7 @@ function week(dose: Dose, index: number): Week {
 export const program: Plan = {
   title: "Stronger on your feet",
   version: "1.0.0",
+  duration: "fixed",
+  sport: "climbing",
   weeks: doses.map(week),
 };

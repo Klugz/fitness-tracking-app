@@ -5,10 +5,11 @@ import {
   ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, CircleCheck,
   Flag, Minus, Pencil, Plus, RotateCcw, Timer, Undo2, X,
 } from "lucide-react";
-import { hardTries, type Attempt, type Lift, type Prescription, type Visit, type WorkSet } from "../lib/model";
+import { hardTries, type Attempt, type Lift, type Plan, type Prescription, type Visit, type WorkSet } from "../lib/model";
 import "./session.css";
 
 type Props = {
+  sport?: Plan["sport"];
   prescription: Prescription;
   visit: Visit;
   history: Visit[];
@@ -18,6 +19,7 @@ type Props = {
 };
 
 type SectionProps = Pick<Props, "visit" | "history" | "prescription"> & {
+  climbing: boolean;
   patch: (updates: Partial<Visit>) => void;
 };
 
@@ -404,18 +406,19 @@ function Strength(props: SectionProps) {
 }
 
 function Recap({ sections, onFinish }: { sections: SectionProps; onFinish: Props["onFinish"] }) {
-  const { visit: v, prescription: p, patch } = sections;
+  const { visit: v, prescription: p, climbing, patch } = sections;
   const [warn, setWarn] = useState(false);
   const total = hardTries(v);
   const recorded = total - v.extraHard;
   const confirmed = !!v.hardConfirmed || total > 0 || v.status === "complete";
+  const completed = v.completedSteps ?? [];
   const loggedSets = v.sets.filter(s => s.reps !== null).length;
   const elapsed = Math.round((Date.now() - v.startedAt) / 60000);
   const hasSymptoms = v.symptom !== "" && v.symptom !== "None";
   const missing = [
     !v.minutes && "duration",
     !v.rpe && "effort",
-    !confirmed && "hard attempts",
+    climbing && !confirmed && "hard attempts",
     !v.symptom.trim() && "discomfort check",
   ].filter(Boolean);
 
@@ -441,7 +444,7 @@ function Recap({ sections, onFinish }: { sections: SectionProps; onFinish: Props
         </div>
         <div className="sx-row sx-between sx-small"><span>Easy</span><span>All-out</span></div>
       </div>
-      <div className="sx-stack sx-tight sx-rule">
+      {climbing && <div className="sx-stack sx-tight sx-rule">
         <div className="sx-row sx-between">
           <h3>Hard attempts</h3>
           <Counter label="Hard attempts" value={confirmed ? total : null} min={recorded}
@@ -452,7 +455,7 @@ function Recap({ sections, onFinish }: { sections: SectionProps; onFinish: Props
           {recorded} logged + {v.extraHard} unassigned · Limit {p.cap}. Include isolated moves. Undo recorded tries below to lower their count.
         </p>
         {total > p.cap && <p className="sx-alert">Above the planned limit. Keep the actual count and review recovery before the next session.</p>}
-      </div>
+      </div>}
       <div className="sx-stack sx-tight sx-rule">
         <h3>Pain or discomfort?</h3>
         <div className="sx-grid">
@@ -467,11 +470,27 @@ function Recap({ sections, onFinish }: { sections: SectionProps; onFinish: Props
       <div className="sx-stack sx-tight sx-rule">
         <h3>Training details</h3>
         <p className="sx-small">Optional. Anything recorded in guided mode is already here.</p>
-        <Fold title={"Problems and attempts · " + v.attempts.length}><Attempts {...sections} /></Fold>
-        {p.steps.some(s => s.kind === "benchmark") &&
-          <Fold title="Footwork benchmarks"><Benchmarks {...sections} /></Fold>}
-        {p.rounds > 0 && <Fold title={"Circuits · " + v.circuits.length + (v.circuits.length === 1 ? " round" : " rounds")}><Circuit {...sections} /></Fold>}
-        {p.starts > 0 && <Fold title={"Sequence starts · " + v.starts}><Starts {...sections} /></Fold>}
+        {climbing ? <>
+          <Fold title={"Problems and attempts · " + v.attempts.length}><Attempts {...sections} /></Fold>
+          {p.steps.some(s => s.kind === "benchmark") &&
+            <Fold title="Footwork benchmarks"><Benchmarks {...sections} /></Fold>}
+          {p.rounds > 0 && <Fold title={"Circuits · " + v.circuits.length + (v.circuits.length === 1 ? " round" : " rounds")}><Circuit {...sections} /></Fold>}
+          {p.starts > 0 && <Fold title={"Sequence starts · " + v.starts}><Starts {...sections} /></Fold>}
+        </> : (
+          <Fold title={"Steps completed · " + completed.length + " / " + p.steps.length}>
+            <div className="sx-stack sx-tight">
+              {p.steps.map((step, index) => (
+                <label className="sx-row" key={index}>
+                  <input type="checkbox" checked={completed.includes(index)}
+                    onChange={e => patch({ completedSteps: e.target.checked
+                      ? [...completed, index] : completed.filter(i => i !== index) })} />
+                  <span className="sx-fill">{step.title}</span>
+                  <span className="sx-small">{step.duration}</span>
+                </label>
+              ))}
+            </div>
+          </Fold>
+        )}
         {p.lifts.length > 0 && <Fold title={"Strength · " + loggedSets + (loggedSets === 1 ? " set" : " sets")}><Strength {...sections} /></Fold>}
       </div>
       <label className="sx-label">Notes and cue for next time
@@ -481,7 +500,7 @@ function Recap({ sections, onFinish }: { sections: SectionProps; onFinish: Props
       {warn && missing.length > 0 && <p className="sx-alert" role="alert">Please complete {missing.join(", ")}.</p>}
       <button className="sx-btn sx-primary" onClick={() => {
         if (missing.length) return setWarn(true);
-        onFinish({ ...v, hardConfirmed: true, status: "complete", restUntil: 0, mode: "recap" });
+        onFinish({ ...v, hardConfirmed: climbing || v.hardConfirmed, status: "complete", restUntil: 0, mode: "recap" });
       }}>
         <CircleCheck /> {v.status === "complete" ? "Save changes" : "Finish session"}
       </button>
@@ -496,10 +515,11 @@ const toolsByKind = {
   strength: Strength,
   circuit: Circuit,
   drill: null,
+  exercise: null,
   warmup: null,
 };
 
-export default function Session({ prescription: p, visit, history, onChange, onFinish, onClose }: Props) {
+export default function Session({ prescription: p, sport, visit, history, onChange, onFinish, onClose }: Props) {
   // Changes to a completed visit only replace its existing results after confirmation.
   const [edit, setEdit] = useState<Visit | null>(null);
   const v = edit?.id === visit.id ? edit : visit;
@@ -508,7 +528,13 @@ export default function Session({ prescription: p, visit, history, onChange, onF
   const stepCount = p.steps.length;
   const last = v.step === stepCount - 1;
   const completed = v.completedSteps ?? [];
-  const Tool = toolsByKind[step.kind];
+  const climbing = sport !== "general";
+  const Tool = climbing || step.kind === "strength" ? toolsByKind[step.kind] : null;
+  const sessionFacts = [
+    p.minutes,
+    p.effort && ("Effort " + p.effort + (/^[\d\s–.\-]+$/.test(p.effort) ? " / 10" : "")),
+    climbing && (p.cap + " hard tries max"),
+  ].filter(Boolean).join("  ·  ");
 
   function patch(updates: Partial<Visit>) {
     const next = { ...v, ...updates };
@@ -525,7 +551,7 @@ export default function Session({ prescription: p, visit, history, onChange, onF
     });
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  const sections = { prescription: p, visit: v, history, patch };
+  const sections = { prescription: p, visit: v, history, patch, climbing };
   return (
     <section className="session">
       <div className="sx-head">
@@ -541,7 +567,7 @@ export default function Session({ prescription: p, visit, history, onChange, onF
         <div className="sx-stack sx-tight">
           <p className="sx-kicker">Week {v.week} &nbsp; / &nbsp; {p.day}</p>
           <h1>{p.title}</h1>
-          <p className="sx-small">{p.minutes} &nbsp; · &nbsp; Effort {p.effort} / 10 &nbsp; · &nbsp; {p.cap} hard tries max</p>
+          {sessionFacts && <p className="sx-small">{sessionFacts}</p>}
         </div>
         {guided && <div className="sx-mobile">
           <select aria-label="Jump to step" value={v.step} onChange={e => move(Number(e.target.value))}>

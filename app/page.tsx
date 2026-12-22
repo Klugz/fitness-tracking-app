@@ -12,6 +12,7 @@ import {
   Cloud,
   CloudOff,
   Download,
+  Dumbbell,
   Footprints,
   Gauge,
   History as HistoryIcon,
@@ -38,7 +39,11 @@ import {
   dateLabel,
   localDay,
   newVisit,
-  nextSlot,
+  byDate,
+  currentPeriod,
+  displayWeeks,
+  ensureSchedule,
+  todaySlot,
   patchSlot,
   prescription,
   repeatWeek,
@@ -68,7 +73,6 @@ type Intent =
 const pad = (n: number) => String(n).padStart(2, "0");
 const today = () =>
   new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-const icons = { Tuesday: MountainSnow, Thursday: Footprints, Saturday: Zap };
 
 function Modal({ children, close }: { children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -99,7 +103,16 @@ function Modal({ children, close }: { children: ReactNode; close: () => void }) 
 
 function ScheduleRow({ block: b, slot: s, open }: { block: Block; slot: Slot; open: () => void }) {
   const p = prescription(b, s),
-    Icon = icons[s.day],
+    Icon =
+      b.plan.sport === "general"
+        ? p.lifts.length
+          ? Dumbbell
+          : Route
+        : p.rounds
+          ? Footprints
+          : p.starts
+            ? Zap
+            : MountainSnow,
     v = s.visit;
   const stat =
     v?.status === "complete"
@@ -108,8 +121,8 @@ function ScheduleRow({ block: b, slot: s, open }: { block: Block; slot: Slot; op
         ? "In progress"
         : v?.status === "skipped"
           ? "Skipped"
-          : nextSlot(b)?.id === s.id
-            ? "Up next"
+          : s.scheduled === localDay() && !b.paused
+            ? "Today"
             : null;
   return (
     <button className="dayrow" onClick={open}>
@@ -133,32 +146,52 @@ function ScheduleRow({ block: b, slot: s, open }: { block: Block; slot: Slot; op
   );
 }
 
-function Start({ start, hasStart }: { start: (date: string) => void; hasStart: boolean }) {
+function Start({ start, block }: { start: (date: string) => void; block: Block }) {
+  const hasStart = !!block.start;
+  const climbing = block.plan.sport !== "general";
+  const days = block.plan.weeks[0].sessions.map((s) => s.day).join(", ");
   const [date, setDate] = useState(localDay()),
     [ready, setReady] = useState(false);
   return (
     <>
       <span className="eyebrow">Training block</span>
       <h2 id="modal-title">{hasStart ? "Resume your plan" : "Start your plan"}</h2>
-      <p className="muted">
-        Begin after clearance for climbing and possible landings, with pain-free daily movement. Follow any
-        limits on leg work. Leave heel hooks out until separately cleared.
-      </p>
+      {climbing && (
+        <p className="muted">
+          Begin after clearance for climbing and possible landings, with pain-free daily movement. Follow any
+          limits on leg work. Leave heel hooks out until separately cleared.
+        </p>
+      )}
       {!hasStart && (
         <label className="field">
-          First session date
-          <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          Week 1 start date
+          <input
+            required
+            type="date"
+            min="1900-01-01"
+            max="9900-12-31"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
           <small>
-            Tuesday, Thursday and Saturday are the default routine. Your dates follow the same spacing from
-            this start.
+            Week 1 runs for seven days from this date.{" "}
+            {days ? "Training days stay on " + days + "." : "This is a rest week."}
           </small>
         </label>
       )}
-      <label className="confirm">
-        <input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />
-        I’m ready and cleared to start.
-      </label>
-      <button className="btn primary" disabled={!ready || !date} onClick={() => start(date)}>
+      {climbing && (
+        <label className="confirm">
+          <input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />
+          I’m ready and cleared to start.
+        </label>
+      )}
+      <button
+        className="btn primary"
+        disabled={
+          (climbing && !ready) || !date || date < "1900-01-01" || date > "9900-12-31" || date.length !== 10
+        }
+        onClick={() => start(date)}
+      >
         {hasStart ? "Resume plan" : "Confirm start"}
         <ArrowRight />
       </button>
@@ -184,7 +217,7 @@ function Morning({ visit: v, save }: { visit: Visit; save: (answer: string) => v
         Recovery notes
         <textarea
           value={value}
-          placeholder="How did your fingers and legs feel?"
+          placeholder="How did you feel after training?"
           maxLength={5000}
           rows={3}
           onChange={(e) => set(e.target.value)}
@@ -223,16 +256,27 @@ export default function Page() {
 
 function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; offline: boolean }) {
   const block = data.blocks.find((b) => b.id === data.activeId)!;
-  const completed = visits(block),
-    upcoming = nextSlot(block);
-  const current = upcoming?.week ?? block.plan.weeks.length;
+  const [stamp, setStamp] = useState(localDay);
+  const completed = visits(block);
+  const due = todaySlot(block, stamp);
+  const weeks = displayWeeks(block);
+  const { week: current, repeat, ended } = currentPeriod(block, stamp);
+  const openEnded = block.plan.duration === "open";
+  const climbing = block.plan.sport !== "general";
+  const beforeStart = !!block.start && stamp < block.start;
+  const finished = !openEnded && block.slots.every((s) => s.visit && s.visit.status !== "draft");
   const [tab, setTab] = useState<Tab>("Today");
   const [active, setActive] = useState("");
   const [intent, modal] = useState<Intent | null>(null);
   const [planWeek, choose] = useState(current);
   const [notice, notify] = useState("");
   const [online, setOnline] = useState(true);
-  const [stamp, setStamp] = useState(localDay);
+  useEffect(() => {
+    const updated = ensureSchedule(block, stamp);
+    if (updated !== block && journal.file?.current.data === data) {
+      journal.replace({ ...data, blocks: data.blocks.map((b) => (b === block ? updated : b)) });
+    }
+  }, [block, stamp, data, journal.file, journal.replace]);
   useEffect(() => {
     function update() {
       setOnline(navigator.onLine);
@@ -240,10 +284,12 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
     }
     update();
     const t = setInterval(update, 60000);
+    window.addEventListener("focus", update);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     return () => {
       clearInterval(t);
+      window.removeEventListener("focus", update);
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
     };
@@ -282,20 +328,33 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
   function activate(date: string) {
     if (intent?.type !== "start") return;
     const b = block.start ? { ...block, paused: false } : startBlock(block, date);
-    if (selected) begin(selected, intent.mode, b);
-    else setBlock(b);
+    const scheduled = b.slots.find((s) => s.id === selected?.id);
+    if (scheduled && (block.start || date === stamp)) begin(scheduled, intent.mode, b);
+    else {
+      setBlock(b);
+      if (!block.start) choose(currentPeriod(b, stamp).week);
+    }
     modal(null);
   }
   function save(v: Visit) {
     setBlock(patchSlot(block, v.id, { visit: v }));
   }
-  const selectedWeek = block.plan.weeks[current - 1];
-  const members = block.slots.filter(
-    (s) => s.week === current && s.repeat === (upcoming ?? block.slots.at(-1))?.repeat,
-  );
-  const featured = upcoming ? prescription(block, upcoming) : null;
+  const selectedWeek = weeks[current - 1];
+  const browsed = weeks[planWeek - 1] ?? selectedWeek;
+  const weekSlots = block.slots.filter((s) => s.week === browsed.number).sort(byDate);
+  const members = block.slots.filter((s) => s.week === current && s.repeat === repeat).sort(byDate);
+  const featured = due ? prescription(block, due) : null;
   const sessionOpen = !!slot?.visit;
-  const progress = Math.round((completed.length / block.slots.length) * 100);
+  const weekCompleted = members.filter((s) => s.visit?.status === "complete").length;
+  const progress = Math.round(
+    100 * (openEnded ? weekCompleted / (members.length || 1) : completed.length / block.slots.length),
+  );
+  const planStart = () => modal({ type: "start", id: "", mode: "guided" });
+  const viewPlan = () => {
+    choose(current);
+    go("Plan");
+  };
+  const pageStart = Math.floor((browsed.number - 1) / 12) * 12;
   const summaryStatus = online ? journal.status : "Offline";
   const nav = (
     <nav aria-label="Main">
@@ -362,6 +421,7 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
         {slot?.visit ? (
           <Session
             key={slot.id}
+            sport={block.plan.sport}
             prescription={prescription(block, slot)}
             visit={slot.visit}
             history={completed.filter((v) => v.id !== slot.id)}
@@ -399,16 +459,33 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                 )}
                 <section className="hero">
                   <Ridge />
-                  {upcoming && featured ? (
+                  {due?.visit?.status === "complete" && featured ? (
+                    <div className="hero-inner">
+                      <div className="eyebrow">
+                        <Check size={17} /> {due.visit.minutes} min · Effort {due.visit.rpe}/10
+                      </div>
+                      <h2>Session complete</h2>
+                      <p>{featured.title}</p>
+                      <div className="actions">
+                        <button className="btn primary" onClick={() => show(due)}>
+                          View results <ArrowRight />
+                        </button>
+                        <button className="btn" onClick={() => go("Progress")}>
+                          <TrendingUp /> Progress
+                        </button>
+                      </div>
+                    </div>
+                  ) : due && featured && !(block.start && block.paused) ? (
                     <div className="hero-inner">
                       <div className="eyebrow">
                         <span className="dot" />
-                        {upcoming.visit ? "In progress" : "Up next"} <span className="divider" />{" "}
-                        {upcoming.visit
-                          ? dateLabel(upcoming.visit.date, true)
-                          : upcoming.scheduled
-                            ? dateLabel(upcoming.scheduled, true)
-                            : upcoming.day}
+                        {due.visit ? "In progress" : block.start ? "Today’s session" : "Plan preview"}{" "}
+                        <span className="divider" />{" "}
+                        {due.visit
+                          ? dateLabel(due.visit.date, true)
+                          : due.scheduled
+                            ? dateLabel(due.scheduled, true)
+                            : due.day}
                       </div>
                       <h2>{featured.title}</h2>
                       <p>{featured.subtitle}</p>
@@ -423,26 +500,27 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                         </span>
                         <span>
                           <Route />
-                          {featured.steps.length} steps
+                          {featured.steps.length} {featured.steps.length === 1 ? "step" : "steps"}
                         </span>
                       </div>
                       <div className="actions">
                         <button
                           className="btn primary"
-                          onClick={() => begin(upcoming, upcoming.visit?.mode || "guided")}
+                          onClick={() => begin(due, due.visit?.mode || "guided")}
                         >
                           <Play fill="currentColor" />
-                          {upcoming.visit ? "Resume session" : "Start session"}
+                          {due.visit ? "Resume session" : "Start session"}
                         </button>
-                        <button className="btn" onClick={() => begin(upcoming, "recap")}>
+                        <button className="btn" onClick={() => begin(due, "recap")}>
                           <PencilLine />
                           Log results
                         </button>
                       </div>
                     </div>
-                  ) : (
+                  ) : finished ||
+                    (ended && !block.slots.some((s) => !s.visit && s.scheduled && s.scheduled >= stamp)) ? (
                     <div className="hero-inner">
-                      <span className="eyebrow">Block complete</span>
+                      <span className="eyebrow">{finished ? "Block complete" : "Schedule ended"}</span>
                       <h2>Time to review</h2>
                       <p>
                         {completed.length} sessions logged. Review your progress and prepare your next block.
@@ -454,29 +532,60 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                         </button>
                       </div>
                     </div>
+                  ) : (
+                    <div className="hero-inner">
+                      <div className="eyebrow">
+                        <span className="dot" />
+                        {block.plan.title}
+                      </div>
+                      <h2>
+                        {block.paused && block.start
+                          ? "Plan paused"
+                          : beforeStart
+                            ? "Starts " + dateLabel(block.start!, true)
+                            : "Rest day"}
+                      </h2>
+                      <p>
+                        {block.paused && block.start
+                          ? "Resume your plan when you’re ready."
+                          : "No training scheduled for today."}
+                      </p>
+                      <div className="actions">
+                        {block.paused && (
+                          <button className="btn primary" onClick={planStart}>
+                            <CalendarDays />
+                            {block.start ? "Resume plan" : "Set start date"}
+                          </button>
+                        )}
+                        <button className={block.paused ? "btn" : "btn primary"} onClick={viewPlan}>
+                          View plan <ArrowRight />
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </section>
                 <div className="columns">
                   <section className="card calendar">
                     <div className="split">
-                      <h2>{upcoming ? "This week" : "Last week"}</h2>
-                      <button
-                        className="textlink"
-                        onClick={() => {
-                          choose(current);
-                          go("Plan");
-                        }}
-                      >
-                        View plan <ArrowRight />
-                      </button>
+                      <h2>
+                        {!block.start || beforeStart ? "Week 1 preview" : ended ? "Final week" : "This week"}
+                      </h2>
+                      {due || finished || ended ? (
+                        <button className="textlink" onClick={viewPlan}>
+                          View plan <ArrowRight />
+                        </button>
+                      ) : (
+                        <span className="eyebrow week-label">Week {pad(current)}</span>
+                      )}
                     </div>
+                    {!members.length && <p className="muted">No sessions this week.</p>}
                     {members.map((s) => (
                       <ScheduleRow key={s.id} block={block} slot={s} open={() => show(s)} />
                     ))}
                   </section>
                   <section className="card padded overview">
                     <div className="split">
-                      <h2>Block progress</h2>
+                      <h2>{openEnded ? "Weekly progress" : "Block progress"}</h2>
                       <button className="iconbtn" aria-label="Open progress" onClick={() => go("Progress")}>
                         <TrendingUp />
                       </button>
@@ -490,11 +599,12 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                       </div>
                       <div>
                         <span className="eyebrow">
-                          Week {pad(current)} / {pad(block.plan.weeks.length)}
+                          Week {pad(current)} {openEnded ? "· Open-ended" : "/ " + pad(weeks.length)}
                         </span>
                         <h3>{selectedWeek.phase}</h3>
                         <p className="muted">
-                          {completed.length} of {block.slots.length} sessions
+                          {openEnded ? weekCompleted : completed.length} of{" "}
+                          {openEnded ? members.length : block.slots.length} sessions
                         </p>
                       </div>
                     </div>
@@ -507,7 +617,7 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                     </div>
                   </section>
                 </div>
-                {block.paused && (
+                {block.paused && due && (
                   <div className="inline-note">
                     <Info />{" "}
                     {block.start
@@ -523,15 +633,22 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                   <div className="split">
                     <div>
                       <span className="eyebrow">
-                        {block.start ? (block.paused ? "Paused" : "Active block") : "Ready to preview"}
+                        {block.start
+                          ? block.paused
+                            ? "Paused"
+                            : beforeStart
+                              ? "Scheduled"
+                              : ended
+                                ? "Ended"
+                                : "Active block"
+                          : "Ready to preview"}{" "}
+                        ·{" "}
+                        {openEnded ? "Open-ended" : weeks.length + (weeks.length === 1 ? " week" : " weeks")}
                       </span>
                       <h2>{block.plan.title}</h2>
                     </div>
                     {block.paused ? (
-                      <button
-                        className="btn"
-                        onClick={() => modal({ type: "start", id: "", mode: "guided" })}
-                      >
+                      <button className="btn" onClick={planStart}>
                         <Play />
                         {block.start ? "Resume plan" : "Set start date"}
                       </button>
@@ -542,8 +659,25 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                       </button>
                     )}
                   </div>
+                  {weeks.length > 12 && (
+                    <div className="split">
+                      <button className="textlink" disabled={!pageStart} onClick={() => choose(pageStart)}>
+                        ← Previous
+                      </button>
+                      <button className="textlink" onClick={() => choose(current)}>
+                        Week {current}
+                      </button>
+                      <button
+                        className="textlink"
+                        disabled={pageStart + 12 >= weeks.length}
+                        onClick={() => choose(pageStart + 13)}
+                      >
+                        Next →
+                      </button>
+                    </div>
+                  )}
                   <div className="weeks">
-                    {block.plan.weeks.map((w) => (
+                    {weeks.slice(pageStart, pageStart + 12).map((w) => (
                       <button
                         key={w.number}
                         onClick={() => choose(w.number)}
@@ -556,43 +690,59 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                     ))}
                   </div>
                   <div className="legend">
-                    <i />
-                    Light week <span>·</span> All attempt limits are ceilings.
+                    {weeks.some((w) => w.light) && (
+                      <>
+                        <i /> Light week
+                      </>
+                    )}
+                    {climbing && <span>All attempt limits are ceilings.</span>}
+                    {openEnded && (
+                      <span>
+                        {block.plan.weeks.length === 1
+                          ? "Repeats weekly."
+                          : "Repeats every " + block.plan.weeks.length + " weeks."}{" "}
+                        New weeks appear automatically.
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="card calendar">
                   <div className="split">
                     <h2>
-                      Week {planWeek} · {block.plan.weeks[planWeek - 1].phase}
+                      Week {browsed.number} · {browsed.phase}
                     </h2>
-                    {block.start && (
-                      <button className="textlink" onClick={() => modal({ type: "repeat", week: planWeek })}>
+                    {block.start && !openEnded && weekSlots.length > 0 && (
+                      <button
+                        className="textlink"
+                        onClick={() => modal({ type: "repeat", week: browsed.number })}
+                      >
                         <RotateCcw /> Repeat week
                       </button>
                     )}
                   </div>
-                  <p className="muted">{block.plan.weeks[planWeek - 1].focus}</p>
-                  {block.slots
-                    .filter((s) => s.week === planWeek)
-                    .map((s) => (
-                      <div key={s.id}>
-                        {s.repeat > 0 && s.day === block.plan.weeks[s.week - 1].sessions[0].day && (
-                          <div className="eyebrow">Repeat {s.repeat}</div>
-                        )}
-                        <ScheduleRow block={block} slot={s} open={() => show(s)} />
-                      </div>
-                    ))}
+                  <p className="muted">{browsed.focus}</p>
+                  {!weekSlots.length && <p className="muted">Rest week · No sessions scheduled.</p>}
+                  {weekSlots.map((s, i) => (
+                    <div key={s.id}>
+                      {s.repeat > 0 && s.repeat !== weekSlots[i - 1]?.repeat && (
+                        <div className="eyebrow">Repeat {s.repeat}</div>
+                      )}
+                      <ScheduleRow block={block} slot={s} open={() => show(s)} />
+                    </div>
+                  ))}
                 </div>
-                <Conditioning block={block} week={planWeek} save={setBlock} />
-                <details className="card padded">
-                  <summary>Rest days and training adjustments</summary>
-                  <p className="muted">
-                    Keep rest days between sessions. Optional Sunday conditioning can start at 15–20 minutes
-                    at conversational pace once cleared. Skip it if recovery suffers. If two warm-ups feel
-                    unusually hard, reduce climbing volume by half for 5–7 days, skip hard attempts and keep
-                    lifts light. Stop painful activities and get recurring symptoms assessed.
-                  </p>
-                </details>
+                <Conditioning block={block} week={browsed.number} save={setBlock} />
+                {climbing && (
+                  <details className="card padded">
+                    <summary>Rest days and training adjustments</summary>
+                    <p className="muted">
+                      Keep rest days between sessions. Optional Sunday conditioning can start at 15–20 minutes
+                      at conversational pace once cleared. Skip it if recovery suffers. If two warm-ups feel
+                      unusually hard, reduce climbing volume by half for 5–7 days, skip hard attempts and keep
+                      lifts light. Stop painful activities and get recurring symptoms assessed.
+                    </p>
+                  </details>
+                )}
               </section>
             )}
             {tab === "Progress" && <Progress block={block} open={show} exportData={() => go("Settings")} />}
@@ -638,7 +788,7 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
       </main>
       {intent && (
         <Modal close={() => modal(null)}>
-          {intent.type === "start" && <Start start={activate} hasStart={!!block.start} />}
+          {intent.type === "start" && <Start start={activate} block={block} />}
           {intent.type === "repeat" && (
             <>
               <h2 id="modal-title">Repeat week {intent.week}?</h2>
@@ -710,7 +860,7 @@ function SessionInfo({
       </div>
       <h2 id="modal-title">{p.title}</h2>
       <p className="muted">
-        {p.minutes} · Effort {p.effort}/10 · {p.cap} hard tries max
+        {p.minutes} · Effort {p.effort}/10 {b.plan.sport !== "general" && <> · {p.cap} hard tries max</>}
       </p>
       {v?.status === "complete" ? (
         <>
@@ -719,7 +869,13 @@ function SessionInfo({
               {dateLabel(v.date, true)} · {v.minutes} min · RPE {v.rpe}
             </strong>
             <p>
-              {hardTries(v)} hard tries · {v.attempts.length} attempts logged
+              {b.plan.sport === "general" ? (
+                v.sets.length + " sets logged"
+              ) : (
+                <>
+                  {hardTries(v)} hard tries · {v.attempts.length} attempts logged
+                </>
+              )}
             </p>
             {v.notes && <p>{v.notes}</p>}
             <p>Symptoms · {v.symptom || "—"}</p>
@@ -859,7 +1015,11 @@ function History({
         className="search"
         type="search"
         aria-label="Search history"
-        placeholder="Find a problem, exercise or session…"
+        placeholder={
+          block.plan.sport === "general"
+            ? "Find an exercise or session…"
+            : "Find a problem, exercise or session…"
+        }
         value={q}
         onChange={(e) => set(e.target.value)}
       />
@@ -876,7 +1036,10 @@ function History({
           {s.visit!.status === "complete" && (
             <div className="split muted">
               <span>
-                Effort {s.visit!.rpe}/10 · {hardTries(s.visit!)} hard tries
+                Effort {s.visit!.rpe}/10 ·{" "}
+                {block.plan.sport === "general"
+                  ? s.visit!.sets.length + " sets"
+                  : hardTries(s.visit!) + " hard tries"}
               </span>
               <button className="textlink" onClick={() => check(s.id)}>
                 <Sun />

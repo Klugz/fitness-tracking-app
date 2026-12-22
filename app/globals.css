@@ -1142,3 +1142,35 @@ th {
     text-align: left;
   }
 }
+
+.hero p + .actions {
+  margin-top: 28px;
+}
+.hero .actions > :only-child {
+  grid-column: 1/-1;
+}
+.calendar .week-label {
+  margin-top: 0;
+  color: var(--muted);
+}
+.titlebar .date {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.weeks button {
+  min-height: 62px;
+}
+.weeks + .legend:empty {
+  display: none;
+}
+@media (max-width: 610px) {
+  .hero p + .actions {
+    margin-top: 22px;
+  }
+  .titlebar .btn {
+    min-height: 40px;
+    font-size: 13px;
+    padding: 8px 12px;
+    flex-shrink: 0;
+  }
+}

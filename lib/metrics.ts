@@ -1,5 +1,5 @@
 import { hardTries, type Visit, type Block } from "./model";
-import { visits, prescription } from "./schedule";
+import { visits, prescription, displayWeeks } from "./schedule";
 
 export function projects(vs: Visit[]) {
   const map = new Map<
@@ -39,22 +39,48 @@ export function projects(vs: Visit[]) {
 export function summarize(block: Block) {
   const vs = visits(block),
     problems = projects(vs);
+  const climbing = block.plan.sport !== "general";
   const sixes = problems.filter((p) => p.grade.toUpperCase() === "V6");
   const quick = sixes.filter((p) => p.sent && p.tries <= 5);
-  const weeks = block.plan.weeks.map((w) => {
-    const logs = vs.filter((v) => v.week === w.number);
-    const sessions = block.slots.filter((s) => s.week === w.number);
-    const rated = logs.filter((v) => v.rpe !== null);
+  // A repeat in a fixed block shares its week number. Open-ended blocks
+  // advance the week even when reusing the same prescription.
+  const slotsByWeek = new Map<number, Block["slots"]>();
+  for (const slot of block.slots) {
+    const week = slotsByWeek.get(slot.week) ?? [];
+    week.push(slot);
+    slotsByWeek.set(slot.week, week);
+  }
+  function averageRpe(logs: Visit[]) {
+    const rated = logs.flatMap((v) => (v.rpe === null ? [] : [v.rpe]));
+    return rated.length ? +(rated.reduce((a, b) => a + b, 0) / rated.length).toFixed(1) : null;
+  }
+  const weeks = displayWeeks(block).map((w) => {
+    const sessions = slotsByWeek.get(w.number) ?? [];
+    const logs = sessions.flatMap((s) => (s.visit?.status === "complete" ? [s.visit] : []));
+    const scored = logs.filter((v) => v.minutes !== null && v.rpe !== null);
+    const loggedReps = logs.flatMap((v) => v.sets.flatMap((s) => (s.reps === null ? [] : [s.reps])));
+    let cap = 0;
+    let outside = 0;
+    if (climbing) {
+      for (const s of sessions) {
+        const limit = prescription(block, s).cap;
+        cap += limit;
+        if (limit === 0 && s.visit?.status === "complete") outside += hardTries(s.visit);
+      }
+    }
     return {
       week: w.number,
       light: w.light,
       completed: logs.length,
       scheduled: sessions.length,
-      hard: logs.length ? logs.reduce((n, v) => n + hardTries(v), 0) : null,
-      cap: sessions.reduce((n, s) => n + prescription(block, s).cap, 0),
+      hard: climbing && logs.length ? logs.reduce((n, v) => n + hardTries(v), 0) : null,
+      cap,
       minutes: logs.reduce((n, v) => n + (v.minutes ?? 0), 0),
-      rpe: rated.length ? +(rated.reduce((n, v) => n + v.rpe!, 0) / rated.length).toFixed(1) : null,
-      outside: logs.filter((v) => v.day !== "Tuesday").reduce((n, v) => n + hardTries(v), 0),
+      rpe: averageRpe(logs),
+      load: scored.length ? scored.reduce((n, v) => n + v.minutes! * v.rpe!, 0) : null,
+      sets: loggedReps.length,
+      reps: loggedReps.reduce((sum, n) => sum + n, 0),
+      outside,
     };
   });
   const failures: Record<string, number> = {};
@@ -72,6 +98,9 @@ export function summarize(block: Block) {
     failures,
     completed: vs.length,
     minutes: weeks.reduce((n, w) => n + w.minutes, 0),
+    sets: weeks.reduce((n, w) => n + w.sets, 0),
+    reps: weeks.reduce((n, w) => n + w.reps, 0),
+    averageRpe: averageRpe(vs),
     attempts: vs.reduce((n, v) => n + v.attempts.length, 0),
     sends: problems.filter((p) => p.sent).length,
     v6: {
