@@ -53,6 +53,27 @@
 .days {
   gap: 8px;
 }
+.pattern {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pattern select {
+  flex: 1;
+  font-weight: 700;
+}
+.pattern select:disabled {
+  cursor: default;
+  opacity: 1;
+  appearance: none;
+  padding-inline: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.pattern button {
+  flex-shrink: 0;
+  min-height: 40px;
+}
 .dayButtons {
   gap: 5px;
 }
@@ -130,6 +151,15 @@
   }
   .row {
     gap: 6px;
+  }
+  .pattern {
+    gap: 6px;
+  }
+  .pattern select {
+    padding-inline: 5px;
+  }
+  .pattern button:first-of-type svg {
+    display: none;
   }
   .editor .row input {
     padding-inline: 7px;

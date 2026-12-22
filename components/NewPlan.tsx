@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, ChevronDown, Dumbbell, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, CopyPlus, Dumbbell, Plus, Trash2 } from "lucide-react";
 import { planSchema, weekdays, type Plan, type Prescription, type Step, type Week } from "../lib/model";
 import styles from "./NewPlan.module.css";
 
@@ -15,6 +15,32 @@ type Draft = {
   steps: { title: string; detail: string; duration: string; rest: string }[];
   lifts: { name: string; sets: string; reps: string; rest: string; note: string }[];
 };
+type WeekDraft = {
+  selected: Day[];
+  editing: Day | null;
+  drafts: Partial<Record<Day, Draft>>;
+};
+
+// Only the current week's inputs are mounted, so validate every draft before expanding the pattern.
+function sessionError(draft: Draft, climbing: boolean) {
+  const integer = (value: string, min = 0, max = 10000) =>
+    value.trim() && Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
+  if (!draft.title.trim()) return "Enter a session name.";
+  if (!integer(draft.minutes, 1, 1440) || !integer(draft.effort, 1, 10))
+    return "Check the session minutes and effort.";
+  if (climbing && !integer(draft.cap)) return "Check the hard try limit.";
+  if (draft.steps.length + Number(climbing) + Number(draft.lifts.length > 0) > 40)
+    return "Remove a step to make room for the climbing or strength section.";
+  if (draft.steps.some((s) => !s.title.trim() || !integer(s.rest)))
+    return "Check the step titles and rest times.";
+  if (
+    draft.lifts.some((l) => !l.name.trim() || !integer(l.sets, 1, 20) || !l.reps.trim() || !integer(l.rest))
+  )
+    return "Check the lift names, sets, reps and rest times.";
+  const names = draft.lifts.map((l) => l.name.trim().toLowerCase());
+  if (new Set(names).size !== names.length)
+    return "Give each lift a different name to keep its sets separate.";
+}
 
 function blank(day: Day): Draft {
   return { title: day + " training", minutes: "45", effort: "6", cap: "0", steps: [], lifts: [] };
@@ -318,54 +344,88 @@ export function NewPlan({ plan, onCreate, onCancel }: Props) {
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState<string | null>(null);
   const [climbing, setClimbing] = useState(false);
-  const [selected, select] = useState<Day[]>([]);
-  const [editing, edit] = useState<Day | null>(null);
-  const [drafts, setDrafts] = useState<Partial<Record<Day, Draft>>>({});
+  const [custom, setCustom] = useState<WeekDraft[]>([{ selected: [], editing: null, drafts: {} }]);
+  const [index, setIndex] = useState(0);
+  const { selected, editing, drafts } = custom[index];
   const [error, warn] = useState("");
   const days = weekdays.filter((day) => selected.includes(day));
   const name = title ?? (reuse ? plan.title : "");
   const length = count ?? (reuse ? String(plan.weeks.length) : "4");
+  const tooLong = !reuse && !open && custom.length > Number(length);
+  const canDuplicate = custom.length < 520 && (open || custom.length < Number(length));
+
+  function updateWeek(patch: Partial<WeekDraft>, at = index) {
+    setCustom((weeks) => weeks.map((week, i) => (i === at ? { ...week, ...patch } : week)));
+  }
+
+  function duplicateWeek() {
+    const next = [...custom];
+    next.splice(index + 1, 0, structuredClone(custom[index]));
+    setCustom(next);
+    setIndex(index + 1);
+    warn("");
+  }
+
+  function removeWeek() {
+    const next = custom.filter((_, i) => i !== index);
+    setCustom(next);
+    setIndex(Math.min(index, next.length - 1));
+    warn("");
+  }
 
   function toggle(day: Day) {
     const remove = selected.includes(day);
     const next = remove ? selected.filter((d) => d !== day) : [...selected, day];
-    if (!drafts[day]) setDrafts({ ...drafts, [day]: blank(day) });
-    select(next);
-    if (!remove || day === editing) edit(next.at(-1) ?? null);
+    updateWeek({
+      selected: next,
+      drafts: drafts[day] ? drafts : { ...drafts, [day]: blank(day) },
+      editing: !remove || day === editing ? (next.at(-1) ?? null) : editing,
+    });
     warn("");
   }
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    // Expose a collapsed day before asking the browser to focus an invalid field.
-    const invalid = e.currentTarget.querySelector<HTMLInputElement>("input:invalid, textarea:invalid");
+    if (tooLong) return;
+    const form = e.currentTarget;
+    const invalid = form.querySelector<HTMLInputElement>("input:invalid, textarea:invalid");
     if (invalid) {
       const day = invalid.closest<HTMLElement>("[data-day]")?.dataset.day as Day | undefined;
-      if (day) edit(day);
+      if (day) updateWeek({ editing: day });
       requestAnimationFrame(() => invalid.reportValidity());
       return;
     }
     if (!name.trim()) return warn("Enter a plan title.");
-    if (!reuse && !days.length) return warn("Select at least one training day.");
     let pattern = plan.weeks;
     if (!reuse) {
-      const sessions = days.map((d) => session(d, drafts[d]!, climbing));
-      for (const entry of sessions) {
-        const names = entry.lifts.map((l) => l.name.toLowerCase());
-        if (
-          !entry.title ||
-          entry.steps.some((s) => !s.title) ||
-          entry.lifts.some((l) => !l.name || !l.reps)
-        ) {
-          edit(entry.day);
-          return warn(`Check the session name, steps and lifts for ${entry.day}.`);
+      if (!custom.some((week) => week.selected.length)) return warn("Select at least one training day.");
+      pattern = [];
+      for (const [i, week] of custom.entries()) {
+        const sessions: Prescription[] = [];
+        for (const day of weekdays) {
+          if (!week.selected.includes(day)) continue;
+          const draft = week.drafts[day]!;
+          const issue = sessionError(draft, climbing);
+          if (issue) {
+            setIndex(i);
+            updateWeek({ editing: day }, i);
+            requestAnimationFrame(() => {
+              const editor = form.querySelector(`[data-day="${day}"]`);
+              editor?.scrollIntoView({ block: "nearest" });
+              editor?.querySelector<HTMLInputElement>("input:invalid")?.reportValidity();
+            });
+            return warn(`Week ${i + 1}, ${day}. ${issue}`);
+          }
+          sessions.push(session(day, draft, climbing));
         }
-        if (new Set(names).size !== names.length) {
-          edit(entry.day);
-          return warn(`Give each lift on ${entry.day} a different name to keep its sets separate.`);
-        }
+        pattern.push({
+          number: i + 1,
+          phase: sessions.length ? "Training" : "Recovery",
+          focus: sessions.length ? name.trim() : "Rest and recover.",
+          light: sessions.length === 0,
+          sessions,
+        });
       }
-      pattern = [{ number: 1, phase: "Training", focus: name.trim(), light: false, sessions }];
     }
     const weeks: Week[] = open
       ? pattern
@@ -473,6 +533,52 @@ export function NewPlan({ plan, onCreate, onCancel }: Props) {
       ) : (
         <>
           <div className={styles.days}>
+            <div className={styles.pattern}>
+              <select
+                className="control"
+                aria-label="Pattern week"
+                value={index + 1}
+                onChange={(e) => setIndex(Number(e.target.value) - 1)}
+                disabled={custom.length === 1}
+              >
+                {custom.map((_, i) => (
+                  <option key={i} value={i + 1}>
+                    Week {i + 1}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="textlink" onClick={duplicateWeek} disabled={!canDuplicate}>
+                <CopyPlus /> Duplicate week
+              </button>
+              {custom.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Remove week"
+                  title="Remove week"
+                  className="iconbtn"
+                  onClick={removeWeek}
+                >
+                  <Trash2 />
+                </button>
+              )}
+            </div>
+            {tooLong ? (
+              <p role="alert" className="error">
+                Your pattern has {custom.length} weeks. Increase the plan length or remove a week.
+              </p>
+            ) : (
+              <p className={styles.help}>
+                {open
+                  ? `This ${custom.length}-week pattern repeats until you stop.`
+                  : custom.length === Number(length)
+                    ? "Each week runs once."
+                    : custom.length === 1
+                      ? "This week repeats unless you duplicate it and edit the copy."
+                      : `Weeks 1–${custom.length} repeat through week ${length}.`}
+              </p>
+            )}
+          </div>
+          <div className={styles.days}>
             <div className="split">
               <strong>Training days</strong>
               <small className="muted">{days.length} selected</small>
@@ -490,22 +596,25 @@ export function NewPlan({ plan, onCreate, onCancel }: Props) {
                 </button>
               ))}
             </div>
-            <p className={styles.help}>
-              {open ? "This week repeats until you stop." : "The same sessions repeat each week."} For a
-              different progression across weeks, import a plan in Settings.
-            </p>
+            {custom.length > 1 && (
+              <p className={styles.help}>
+                {days.length
+                  ? "Clear all days for a recovery week."
+                  : "Recovery week. No sessions scheduled."}
+              </p>
+            )}
           </div>
           {days.map((day) => {
             const draft = drafts[day]!;
             const expanded = editing === day;
             return (
-              <div className={styles.session} key={day} data-day={day}>
+              <div className={styles.session} key={index + day} data-day={day}>
                 <button
                   type="button"
                   className={styles.heading}
                   aria-expanded={expanded}
                   aria-label={"Edit " + day}
-                  onClick={() => edit(expanded ? null : day)}
+                  onClick={() => updateWeek({ editing: expanded ? null : day })}
                 >
                   <span>{day}</span>
                   <small>
@@ -520,7 +629,7 @@ export function NewPlan({ plan, onCreate, onCancel }: Props) {
                     day={day}
                     draft={draft}
                     climbing={climbing}
-                    change={(patch) => setDrafts({ ...drafts, [day]: { ...draft, ...patch } })}
+                    change={(patch) => updateWeek({ drafts: { ...drafts, [day]: { ...draft, ...patch } } })}
                   />
                 </div>
               </div>
@@ -537,7 +646,7 @@ export function NewPlan({ plan, onCreate, onCancel }: Props) {
         <button type="button" className="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" className="btn primary">
+        <button type="submit" className="btn primary" disabled={tooLong}>
           <Check /> Create plan
         </button>
       </div>
