@@ -7,6 +7,19 @@ import type { Report } from "../lib/transfer";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 
+async function expandWorkout(page: Page, name: RegExp) {
+  const row = page.getByRole("button", { name });
+  const panel = page.getByRole("region", { name });
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Session details" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Start session" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Log results" })).toBeVisible();
+  return { row, panel };
+}
+
 async function confirmStart(page: Page) {
   const dialog = page.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "Confirm start" });
@@ -49,6 +62,34 @@ test.beforeEach(async ({ page }) => {
   await expect(button(page, "Start session")).toBeVisible();
 });
 
+test("Today shows the current workout instructions and lifts without a weekly schedule", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Technique + Strength A" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Session details" })).toBeVisible();
+  await expect(page.getByText(/Walk for 2 minutes/)).toBeVisible();
+  await expect(page.getByText(/Three easy starts/)).toBeVisible();
+  await expect(page.getByText(/Review the move/)).toBeVisible();
+  await expect(page.getByText(/Ring dip/)).toBeVisible();
+  await expect(page.getByText(/Standing calf raise/)).toBeVisible();
+  await expect(page.getByText(/Use foot assistance if cleared/)).toBeVisible();
+  await expect(page.getByText(/Week 1 preview|This week|Weekly focus/i)).toHaveCount(0);
+  await expect(page.getByText(/Footwork \+ Endurance|Power \+ Strength B/)).toHaveCount(0);
+  await expect(page.getByText("0 of 36 sessions", { exact: true })).toBeVisible();
+  await button(page, "Hide cues").click();
+  await expect(page.getByText(/Walk for 2 minutes|Use foot assistance if cleared/)).toHaveCount(0);
+  const steps = page.getByRole("region", { name: "Session details" });
+  const dips = page
+    .getByRole("region", { name: "Strength work" })
+    .getByRole("listitem")
+    .filter({ hasText: "Ring dip" });
+  await expect(steps.getByText("10–13 min", { exact: true })).toBeVisible();
+  await expect(steps.getByText("Rest 90s", { exact: true })).toBeVisible();
+  await expect(dips.getByText("1 × 4–7", { exact: true })).toBeVisible();
+  await expect(dips.getByText("Rest 150s", { exact: true })).toBeVisible();
+  await button(page, "Show cues").click();
+  await expect(steps.getByText(/Walk for 2 minutes/)).toBeVisible();
+  await expect(dips.getByText(/Use foot assistance if cleared/)).toBeVisible();
+});
+
 test("a saved draft, explicit zero, morning check-in and edit all belong to one visit", async ({ page }) => {
   await button(page, "Start session").click();
   await confirmStart(page);
@@ -72,6 +113,11 @@ test("a saved draft, explicit zero, morning check-in and edit all belong to one 
   await field(page, "Duration (min)").fill("63");
   await button(page, "Save changes").click();
   await expect(page.getByText("1 of 36 sessions", { exact: true })).toBeVisible();
+  await button(page, "Progress").click();
+  await button(page, "Recovery").click();
+  await page.getByRole("button", { name: /RPE 5/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Technique + Strength A");
+  await button(page, "Close").click();
   const result = await report(page);
   expect(result.summary.completed).toBe(1);
   expect(result.summary.minutes).toBe(63);
@@ -88,8 +134,11 @@ test.describe("Phone logging", () => {
   }) => {
     await button(page, "Plan").click();
     await page.getByRole("button", { name: /^Wk\s*06$/i }).click();
-    await page.getByRole("button", { name: /Projecting \+ Strength A/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Start session" }).click();
+    const { panel } = await expandWorkout(page, /Projecting \+ Strength A/);
+    await expect(panel.getByText(/Limit 6 tries/)).toBeVisible();
+    await expect(panel.getByText(/Ring dip/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await panel.getByRole("button", { name: "Start session" }).click();
     await confirmStart(page);
     await field(page, "Jump to step").selectOption("4");
     await field(page, "Problem name").fill("Purple arete");
@@ -129,8 +178,9 @@ test.describe("Phone logging", () => {
   });
 
   test("a Thursday fall clears cuts while partial rounds keep their actual move count", async ({ page }) => {
-    await page.getByRole("button", { name: /Footwork \+ Endurance/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Start session" }).click();
+    await button(page, "Plan").click();
+    const { panel } = await expandWorkout(page, /Footwork \+ Endurance/);
+    await panel.getByRole("button", { name: "Start session" }).click();
     await confirmStart(page);
     await field(page, "Jump to step").selectOption("3");
     await field(page, "Clean placements").fill("9");
@@ -146,6 +196,23 @@ test.describe("Phone logging", () => {
     await quickFinish(page, 60, 6);
     const result = await report(page);
     expect(result.sessions[1].visit).toMatchObject({ clean: 9, cuts: null, fall: 5, circuits: [12, 11] });
+  });
+
+  test("Plan expands only one workout at a time and collapses it in place", async ({ page }) => {
+    await button(page, "Plan").click();
+    const tuesday = await expandWorkout(page, /Technique \+ Strength A/);
+    await expect(tuesday.panel.getByText(/Three easy starts/)).toBeVisible();
+    const thursday = await expandWorkout(page, /Footwork \+ Endurance/);
+    await expect(thursday.panel.getByRole("button", { name: "Start session" })).toBeInViewport();
+    await expect(tuesday.row).toHaveAttribute("aria-expanded", "false");
+    await expect(tuesday.panel).not.toBeVisible();
+    await expect(thursday.panel.getByText(/On a low traverse, score 10 placements/)).toBeVisible();
+    await expect(thursday.panel.getByText(/2 × 12 hand moves/)).toBeVisible();
+    await thursday.row.click();
+    await expect(thursday.row).toHaveAttribute("aria-expanded", "false");
+    await expect(thursday.panel).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Session details" })).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });
 
@@ -220,9 +287,12 @@ test("rescheduling clears Today and optional exercise stays outside the 36 visit
   await button(page, "Set start date").click();
   await page.getByRole("dialog").locator("input[type=date]").fill("2026-12-22");
   await confirmStart(page);
-  await page.getByRole("button", { name: /Technique \+ Strength A/ }).click();
-  await field(page, "Scheduled date").fill("2026-12-25");
-  await button(page, "Close").click();
+  const { row, panel } = await expandWorkout(page, /Technique \+ Strength A/);
+  await expect(panel.getByRole("button", { name: "Skip session" })).toBeVisible();
+  await panel.getByLabel("Scheduled date").fill("2026-12-25");
+  await expect(panel.getByLabel("Scheduled date")).toHaveValue("2026-12-25");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "false");
   await page.getByText(/Optional conditioning · Week 1/).click();
   await button(page, "Log conditioning").click();
   await field(page, "Minutes").fill("15");
@@ -231,8 +301,31 @@ test("rescheduling clears Today and optional exercise stays outside the 36 visit
   await button(page, "Today").click();
   await expect(page.getByRole("heading", { name: "Rest day" })).toBeVisible();
   await expect(button(page, "Start session")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Session details" })).toHaveCount(0);
+  await expect(page.getByText(/Technique \+ Strength A/)).toHaveCount(0);
   await expect(page.getByText("0 of 36 sessions", { exact: true })).toBeVisible();
   const output = await report(page);
   expect(output.conditioning?.length).toBe(1);
   expect(output.summary.minutes).toBe(0);
+});
+
+test("keyboard controls expand the plan row, skip and restore the scheduled session", async ({ page }) => {
+  await button(page, "Plan").click();
+  await button(page, "Set start date").click();
+  await confirmStart(page);
+  const row = page.getByRole("button", { name: /Technique \+ Strength A/ });
+  await row.press("Enter");
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await button(page, "Skip session").click();
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await expect(row).toContainText("Skipped");
+  await button(page, "Today").click();
+  await expect(page.getByRole("heading", { name: "Rest day" })).toBeVisible();
+  await button(page, "Plan").click();
+  await row.press("Space");
+  await button(page, "Undo skip").click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button(page, "Today").click();
+  await expect(page.getByRole("heading", { name: "Session details" })).toBeVisible();
 });

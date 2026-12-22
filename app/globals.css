@@ -1109,7 +1109,7 @@ th {
   .facts span {
     font-size: 11px;
   }
-  .dayrow .tag {
+  .dayrow:not([aria-controls]) .tag {
     display: none;
   }
   .date svg {
@@ -1177,5 +1177,124 @@ th {
     font-size: 13px;
     padding: 8px 12px;
     flex-shrink: 0;
+  }
+}
+
+.dayrow[aria-controls] {
+  background: var(--surface);
+  scroll-margin-block: 12px min(415px, 58dvh);
+}
+.dayrow[aria-expanded="true"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.dayrow[aria-expanded="true"] strong,
+.dayrow[aria-expanded="true"] > svg {
+  color: var(--accent);
+}
+.dayrow[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.plan-panel {
+  padding-bottom: 24px;
+}
+.plan-cue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 16px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.plan-panel > p + p {
+  margin-top: 6px;
+}
+.plan-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 22px;
+  margin-block: 16px 20px;
+}
+.plan-tools .callout {
+  width: 100%;
+  margin: 0;
+}
+.plan-tools .actions {
+  align-items: end;
+}
+.plan-tools .actions + .actions {
+  margin-left: auto;
+}
+.plan-tools .field {
+  min-width: 0;
+  gap: 5px;
+}
+.plan-tools .field input {
+  min-height: 46px;
+}
+.plan-panel .columns {
+  margin-top: 0;
+}
+.plan-panel .card {
+  background-color: #141816;
+  border-radius: 14px;
+}
+.plan-panel .card h2 {
+  font-size: 19px;
+}
+@media (max-width: 820px) {
+  .plan-tools .actions + .actions {
+    margin-left: 0;
+  }
+}
+@media (max-width: 610px) {
+  .dayrow[aria-controls] {
+    scroll-margin-block-end: min(490px, 65dvh);
+  }
+  .dayrow[aria-controls] .tag {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .plan-panel {
+    padding-bottom: 16px;
+  }
+  .plan-cue,
+  .plan-cue .muted {
+    font-size: 13px;
+  }
+  .plan-panel .card {
+    padding: 14px;
+  }
+  .plan-tools,
+  .plan-tools .actions {
+    width: 100%;
+    gap: 9px;
+  }
+  .plan-tools .btn {
+    min-height: 44px;
+    flex: 1;
+    padding: 10px 6px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .plan-tools .field {
+    flex: 1.25;
+  }
+  .plan-tools .field input {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 6px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 365px) {
+  .plan-tools .btn svg {
+    display: none;
+  }
+  .plan-tools .actions + .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

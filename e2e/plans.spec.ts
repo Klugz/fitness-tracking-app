@@ -11,6 +11,16 @@ async function onDate(page: Page, date: string) {
   await page.goto("/");
   await expect(button(page, "On this device")).toBeVisible();
 }
+async function expectRestDay(page: Page) {
+  await expect(heading(page, "Rest day")).toBeVisible();
+  await expect(heading(page, "Session details")).toHaveCount(0);
+  await expect(button(page, "Start session")).toHaveCount(0);
+  await expect(button(page, "Log results")).toHaveCount(0);
+  await expect(page.getByText(/Up next|Next session|Week 1 preview|This week|Weekly focus/i)).toHaveCount(0);
+  await expect(
+    page.getByText(/Technique \+ Strength A|Footwork \+ Endurance|Power \+ Strength B/),
+  ).toHaveCount(0);
+}
 async function confirmGeneral(page: Page) {
   await expect(page.getByRole("dialog").getByRole("checkbox")).toHaveCount(0);
   await button(page, "Confirm start").click();
@@ -28,22 +38,29 @@ test("Monday stays a rest day before and after activation, across a reload, and 
   page,
 }) => {
   await onDate(page, "2026-12-21");
-  await expect(heading(page, "Rest day")).toBeVisible();
-  await expect(button(page, "Start session")).toHaveCount(0);
-  await expect(page.getByText("Up next", { exact: true })).toHaveCount(0);
+  await expectRestDay(page);
   await button(page, "Set start date").click();
   await page.getByRole("dialog").getByRole("checkbox").check();
   await button(page, "Confirm start").click();
-  await expect(page.getByText(/Tue, Dec 22/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectRestDay(page);
+  await expect(page.getByText(/Tue, Dec 22/)).toHaveCount(0);
   await expect(button(page, "On this device")).toBeVisible();
   await page.reload();
-  await expect(heading(page, "Rest day")).toBeVisible();
+  await expectRestDay(page);
   await onDate(page, "2026-12-22");
   await expect(heading(page, "Technique + Strength A")).toBeVisible();
+  await expect(heading(page, "Session details")).toBeVisible();
+  await expect(page.getByText(/Three easy starts/)).toBeVisible();
   await onDate(page, "2026-12-23");
-  await expect(heading(page, "Rest day")).toBeVisible();
+  await expectRestDay(page);
   await onDate(page, "2026-12-24");
   await expect(heading(page, "Footwork + Endurance")).toBeVisible();
+  await expect(heading(page, "Session details")).toBeVisible();
+  await expect(page.getByText(/Repeatable circuits/)).toBeVisible();
+  await expect(
+    page.getByText(/Ring dip|Three easy starts|Technique \+ Strength A|Power \+ Strength B/),
+  ).toHaveCount(0);
 });
 
 test("an open Monday plan logs guided steps and lifts on mobile, repeats, exports and preserves the old block", async ({
@@ -66,6 +83,13 @@ test("an open Monday plan logs guided steps and lifts on mobile, repeats, export
   expect(await page.getByRole("dialog").evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);
   await button(page, "Create plan").click();
   await expect(heading(page, "Push workout")).toBeVisible();
+  await expect(heading(page, "Session details")).toBeVisible();
+  const details = page.getByRole("region", { name: "Session details" });
+  await expect(details.getByText("Easy push-ups")).toBeVisible();
+  await expect(details.getByText("Warm up with ten reps")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Strength work" }).getByText("Bench press")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Push workout/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await button(page, "Start session").click();
   await confirmGeneral(page);
   await expect(heading(page, "Easy push-ups")).toBeVisible();
@@ -75,7 +99,9 @@ test("an open Monday plan logs guided steps and lifts on mobile, repeats, export
   await save(page);
   await expect(page.getByText("1 of 1 sessions")).toBeVisible();
   await onDate(page, "2026-12-22");
-  await expect(heading(page, "Rest day")).toBeVisible();
+  await expectRestDay(page);
+  await expect(page.getByText(/Push workout|Easy push-ups|Bench press/)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await onDate(page, "2027-01-11");
   await expect(heading(page, "Push workout")).toBeVisible();
   await expect(page.getByText(/Week 04 · Open-ended/i)).toBeVisible();
@@ -115,6 +141,8 @@ test("fixed plans respect the selected week count, including a future start and 
   await page.getByRole("dialog").locator('input[type="date"]').fill("2026-12-28");
   await confirmGeneral(page);
   await expect(heading(page, "Starts Mon, Dec 28")).toBeVisible();
+  await expect(heading(page, "Session details")).toHaveCount(0);
+  await expect(page.getByText(/Friday training/)).toHaveCount(0);
   await expect(button(page, "On this device")).toBeVisible();
   await onDate(page, "2027-01-01");
   await expect(heading(page, "Friday training")).toBeVisible();
@@ -124,6 +152,8 @@ test("fixed plans respect the selected week count, including a future start and 
   await onDate(page, "2027-01-15");
   await expect(heading(page, "Time to review")).toBeVisible();
   await expect(button(page, "Start session")).toHaveCount(0);
+  await expect(heading(page, "Final week")).toHaveCount(0);
+  await expect(page.getByText(/Friday training/)).toHaveCount(0);
 });
 
 test("the starter plan can be reused as a repeating multiweek cycle", async ({ page }) => {
@@ -169,8 +199,9 @@ test("an editable two-week cycle keeps week one intact when the copy becomes a r
   await confirmGeneral(page);
   await expect(button(page, "On this device")).toBeVisible();
   await onDate(page, "2026-12-28");
-  await expect(heading(page, "Rest day")).toBeVisible();
-  await expect(page.getByText("No sessions this week.")).toBeVisible();
+  await expectRestDay(page);
+  await expect(page.getByText("Rest week", { exact: true })).toBeVisible();
+  await expect(page.getByText("Conditioning", { exact: true })).toHaveCount(0);
   await onDate(page, "2027-01-04");
   await expect(heading(page, "Conditioning")).toBeVisible();
   await expect(page.getByText(/Week 03 · Open-ended/i)).toBeVisible();
@@ -180,9 +211,10 @@ test("Today changes at local midnight even when the tab remains open", async ({ 
   // UTC is Tuesday throughout. São Paulo changes from Monday to Tuesday.
   await page.clock.install({ time: new Date("2026-12-22T02:59:15Z") });
   await page.goto("/");
-  await expect(heading(page, "Rest day")).toBeVisible();
+  await expectRestDay(page);
   await page.clock.fastForward(65000);
   await expect(heading(page, "Technique + Strength A")).toBeVisible();
+  await expect(heading(page, "Session details")).toBeVisible();
   await expect(page.getByText("Tuesday, December 22")).toBeVisible();
 });
 

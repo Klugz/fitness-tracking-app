@@ -106,7 +106,17 @@ function Modal({ children, close }: { children: ReactNode; close: () => void }) 
   );
 }
 
-function ScheduleRow({ block: b, slot: s, open }: { block: Block; slot: Slot; open: () => void }) {
+function ScheduleRow({
+  block: b,
+  slot: s,
+  open,
+  disclosure,
+}: {
+  block: Block;
+  slot: Slot;
+  open: () => void;
+  disclosure?: { expanded: boolean; id: string };
+}) {
   const p = prescription(b, s),
     Icon =
       b.plan.sport === "general"
@@ -130,7 +140,28 @@ function ScheduleRow({ block: b, slot: s, open }: { block: Block; slot: Slot; op
             ? "Today"
             : null;
   return (
-    <button className="dayrow" onClick={open}>
+    <button
+      className="dayrow"
+      id={disclosure && disclosure.id + "-toggle"}
+      aria-expanded={disclosure?.expanded}
+      aria-controls={disclosure?.id}
+      onClick={(event) => {
+        const button = event.currentTarget;
+        open();
+        // Keep the row in view when a long section closes above the scroll position.
+        if (disclosure) {
+          requestAnimationFrame(() => {
+            // The sticky button can be visible even when the start of its panel is offscreen.
+            const section = button.parentElement;
+            if (section && section.getBoundingClientRect().top < 0) {
+              section.scrollIntoView({ block: "start" });
+            } else {
+              button.scrollIntoView({ block: "nearest" });
+            }
+          });
+        }
+      }}
+    >
       <span className={"tile " + s.day}>
         <Icon size={21} />
       </span>
@@ -146,7 +177,7 @@ function ScheduleRow({ block: b, slot: s, open }: { block: Block; slot: Slot; op
         </span>
       </span>
       {stat && <span className={"tag " + (v?.status || "ready")}>{stat}</span>}
-      <ChevronRight size={17} />
+      {disclosure ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
     </button>
   );
 }
@@ -723,14 +754,13 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
                   </div>
                   <p className="muted">{browsed.focus}</p>
                   {!weekSlots.length && <p className="muted">Rest week · No sessions scheduled.</p>}
-                  {weekSlots.map((s, i) => (
-                    <div key={s.id}>
-                      {s.repeat > 0 && s.repeat !== weekSlots[i - 1]?.repeat && (
-                        <div className="eyebrow">Repeat {s.repeat}</div>
-                      )}
-                      <ScheduleRow block={block} slot={s} open={() => show(s)} />
-                    </div>
-                  ))}
+                  <PlanSessions
+                    key={browsed.number}
+                    block={block}
+                    slots={weekSlots}
+                    begin={begin}
+                    update={(id, patch) => setBlock(patchSlot(block, id, patch))}
+                  />
                 </div>
                 <Conditioning block={block} week={browsed.number} save={setBlock} />
                 {climbing && (
@@ -862,13 +892,60 @@ function Dashboard({ data, journal, offline }: { data: Data; journal: Journal; o
   );
 }
 
+function PlanSessions({
+  block,
+  slots,
+  begin,
+  update,
+}: {
+  block: Block;
+  slots: Slot[];
+  begin: (slot: Slot, mode: Visit["mode"]) => void;
+  update: (id: string, patch: Partial<Slot>) => void;
+}) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  return slots.map((s, i) => {
+    const isOpen = s.id === expanded;
+    const id = "plan-session-" + i;
+    return (
+      <div key={s.id}>
+        {s.repeat > 0 && s.repeat !== slots[i - 1]?.repeat && (
+          <div className="eyebrow">Repeat {s.repeat}</div>
+        )}
+        <ScheduleRow
+          block={block}
+          slot={s}
+          disclosure={{ expanded: isOpen, id }}
+          open={() => setExpanded(isOpen ? null : s.id)}
+        />
+        <div id={id} role="region" aria-labelledby={id + "-toggle"} hidden={!isOpen}>
+          {isOpen && (
+            <div className="plan-panel">
+              <SessionInfo
+                inline
+                b={block}
+                s={s}
+                begin={(mode) => begin(s, mode)}
+                update={(patch) => update(s.id, patch)}
+                close={() => setExpanded(null)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  });
+}
+
 function SessionInfo({
+  inline = false,
   b,
   s,
   begin,
   update,
   close,
 }: {
+  inline?: boolean;
   b: Block;
   s: Slot;
   begin: (m: Visit["mode"]) => void;
@@ -879,122 +956,136 @@ function SessionInfo({
     v = s.visit;
   return (
     <>
-      <div className="eyebrow">
-        Week {s.week} · {s.scheduled ? dateLabel(s.scheduled, true) : s.day}
-      </div>
-      <h2 id="modal-title">{p.title}</h2>
+      {inline ? (
+        <p className="plan-cue">
+          {p.subtitle} <span className="muted">Effort {p.effort}/10</span>
+        </p>
+      ) : (
+        <>
+          <div className="eyebrow">
+            Week {s.week} · {s.scheduled ? dateLabel(s.scheduled, true) : s.day}
+          </div>
+          <h2 id="modal-title">{p.title}</h2>
+          <p className="muted">
+            {p.minutes} · Effort {p.effort}/10 {b.plan.sport !== "general" && <> · {p.cap} hard tries max</>}
+          </p>
+        </>
+      )}
       {s.scheduled && !v && s.scheduled > localDay() && (
         <p className="muted">
           This session is scheduled for {dateLabel(s.scheduled, true)}. Starting now will log it early.
         </p>
       )}
-      <p className="muted">
-        {p.minutes} · Effort {p.effort}/10 {b.plan.sport !== "general" && <> · {p.cap} hard tries max</>}
-      </p>
-      {v?.status === "complete" ? (
-        <>
-          <div className="callout">
-            <strong>
-              {dateLabel(v.date, true)} · {v.minutes} min · RPE {v.rpe}
-            </strong>
-            <p>
-              {b.plan.sport === "general" ? (
-                v.sets.length + " sets logged"
-              ) : (
-                <>
-                  {hardTries(v)} hard tries · {v.attempts.length} attempts logged
-                </>
-              )}
-            </p>
-            {v.notes && <p>{v.notes}</p>}
-            <p>Symptoms · {v.symptom || "—"}</p>
-            <p>Next morning · {v.morning || "Pending"}</p>
-          </div>
-          <button className="btn primary" onClick={() => begin("recap")}>
-            View results & edit
-          </button>
-        </>
-      ) : (
-        <>
-          <div className="actions">
-            <button className="btn primary" onClick={() => begin("guided")}>
-              <Play />
-              {v?.status === "draft" ? "Resume" : "Start session"}
+      <div className={inline ? "plan-tools" : "stack"}>
+        {v?.status === "complete" ? (
+          <>
+            <div className="callout">
+              <strong>
+                {dateLabel(v.date, true)} · {v.minutes} min · RPE {v.rpe}
+              </strong>
+              <p>
+                {b.plan.sport === "general" ? (
+                  v.sets.length + " sets logged"
+                ) : (
+                  <>
+                    {hardTries(v)} hard tries · {v.attempts.length} attempts logged
+                  </>
+                )}
+              </p>
+              {v.notes && <p>{v.notes}</p>}
+              <p>Symptoms · {v.symptom || "—"}</p>
+              <p>Next morning · {v.morning || "Pending"}</p>
+            </div>
+            <button className="btn primary" onClick={() => begin("recap")}>
+              View results & edit
             </button>
-            <button className="btn" onClick={() => begin("recap")}>
-              <PencilLine />
-              Log results
-            </button>
-          </div>
-          {b.start && !v && (
+          </>
+        ) : (
+          <>
             <div className="actions">
-              <label className="field">
-                Scheduled date
-                <input
-                  type="date"
-                  value={s.scheduled || ""}
-                  onChange={(e) => update({ scheduled: e.target.value || null })}
-                />
-              </label>
-              <button
-                className="btn"
-                onClick={() => {
-                  update({ visit: { ...newVisit(s, "recap"), status: "skipped" } });
-                  close();
-                }}
-              >
-                Skip session
+              <button className="btn primary" onClick={() => begin("guided")}>
+                <Play />
+                {v?.status === "draft" ? "Resume" : "Start session"}
+              </button>
+              <button className="btn" onClick={() => begin("recap")}>
+                <PencilLine />
+                Log results
               </button>
             </div>
-          )}
-          {v?.status === "skipped" && (
-            <button className="textlink" onClick={() => update({ visit: null })}>
-              Undo skip
-            </button>
-          )}
-        </>
-      )}
-      {v?.status === "draft" && (
-        <button
-          className="textlink"
-          onClick={() => {
-            if (
-              window.confirm(
-                "Discard this draft and all entries in it? The planned session will stay on your schedule.",
-              )
-            ) {
-              update({ visit: null });
-              close();
-            }
-          }}
-        >
-          Discard draft
-        </button>
-      )}
-      <div>
-        {p.steps.map((step, i) => (
-          <details key={i} className="step-detail">
-            <summary>
-              <span>{pad(i + 1)}</span> {step.title}
-              <ChevronDown />
-            </summary>
-            <p>{step.detail}</p>
-            <small>
-              {step.duration} {step.rest > 0 ? " · Rest " + step.rest + "s" : ""}
-            </small>
-            {step.kind === "strength" &&
-              p.lifts.map((l) => (
-                <p key={l.name}>
-                  <strong>
-                    {l.name} · {l.sets} × {l.reps}
-                  </strong>
-                  <br />
-                  {l.note}
-                </p>
-              ))}
-          </details>
-        ))}
+            {b.start && !v && (
+              <div className="actions">
+                <label className="field">
+                  Scheduled date
+                  <input
+                    type="date"
+                    value={s.scheduled || ""}
+                    onChange={(e) => update({ scheduled: e.target.value || null })}
+                  />
+                </label>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    update({ visit: { ...newVisit(s, "recap"), status: "skipped" } });
+                    close();
+                  }}
+                >
+                  Skip session
+                </button>
+              </div>
+            )}
+            {v?.status === "skipped" && (
+              <button className="textlink" onClick={() => update({ visit: null })}>
+                Undo skip
+              </button>
+            )}
+          </>
+        )}
+        {v?.status === "draft" && (
+          <button
+            className="textlink"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Discard this draft and all entries in it? The planned session will stay on your schedule.",
+                )
+              ) {
+                update({ visit: null });
+                close();
+              }
+            }}
+          >
+            Discard draft
+          </button>
+        )}
       </div>
+      {inline ? (
+        <WorkoutDetails session={p} visit={v} climbing={b.plan.sport !== "general"} />
+      ) : (
+        <div>
+          {p.steps.map((step, i) => (
+            <details key={i} className="step-detail">
+              <summary>
+                <span>{pad(i + 1)}</span> {step.title}
+                <ChevronDown />
+              </summary>
+              <p>{step.detail}</p>
+              <small>
+                {step.duration} {step.rest > 0 ? " · Rest " + step.rest + "s" : ""}
+              </small>
+              {step.kind === "strength" &&
+                p.lifts.map((l) => (
+                  <p key={l.name}>
+                    <strong>
+                      {l.name} · {l.sets} × {l.reps}
+                    </strong>
+                    <br />
+                    {l.note}
+                  </p>
+                ))}
+            </details>
+          ))}
+        </div>
+      )}
     </>
   );
 }

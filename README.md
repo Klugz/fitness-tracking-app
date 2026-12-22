@@ -31,11 +31,11 @@ Creating a plan keeps previous plans and visits in **Settings → Active trainin
 
 ## Training workflow
 
-1. **Today** shows an actual session for the device’s local date or a rest day. Before activation it previews the corresponding weekday of week 1. Past visits, unfinished drafts and upcoming workouts do not replace today's schedule. Open a different session deliberately through **Plan** or **History**.
+1. **Today** shows only the workout for the device’s local date, including each step, coaching cues, rest times, sets and reps. Choose **Hide cues** for a shorter checklist. Rest days stay free of workout suggestions. Before activation the app uses the corresponding weekday in week 1.
 2. **Guided** and **Recap** edit the same visit. Follow the steps and timers live or record the results afterward. Record duration, effort and discomfort for every workout. Climbing sessions also require a hard-attempt total, including a deliberate zero when appropriate.
 3. **History** opens drafts, completed sessions and next-morning check-ins. Search by exercise, movement, problem name or notes. Use a unique problem name after a wall reset.
 4. **Progress** summarizes completed visits. General plans track time, workload, effort and strength volume. Climbing plans also track V6 consistency, technique and attempts.
-5. **Plan** lets you pause, resume, change a session date, skip visits and record optional conditioning. For fixed plans, repeating a week adds visits and shifts later unstarted dates by seven days. Open plans create future cycles automatically. Pausing stops new cycles from being generated until you resume. Calendar dates continue to pass.
+5. **Plan** shows the full schedule. Select a workout to expand its details and controls inline. Select it again to collapse it, or choose another workout to switch. You can start, log, reschedule or skip a session from its row. For fixed plans, repeating a week adds visits and shifts later unstarted dates by seven days. Open plans create future cycles automatically. Pausing stops new cycles from being generated until you resume. Calendar dates continue to pass.
 
 ## Templates and compatibility
 
