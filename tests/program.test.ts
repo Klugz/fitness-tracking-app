@@ -49,3 +49,17 @@ test("the reset, deload and taper keep their distinct skill and effort prescript
   assert.ok(taper.sessions[1].steps.some(s => s.kind === "benchmark"));
   assert.ok(taper.sessions[2].steps.some(s => s.duration === "1 traverse"));
 });
+
+test("the example template imports as an open cycle including its rest week", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { previewImport } = await import("../lib/transfer");
+  const { newBlock, startBlock, ensureSchedule, todaySlot } = await import("../lib/schedule");
+  const source = await readFile("examples/strength-cycle.json", "utf8");
+  const preview = previewImport(source, "plan");
+  assert.ok(preview.kind === "plan");
+  assert.equal(preview.plan.sport, "general");
+  const b = ensureSchedule(startBlock(newBlock(preview.plan), "2026-12-21"), "2027-01-04");
+  assert.equal(todaySlot(b, "2026-12-21")?.week, 1);
+  assert.equal(todaySlot(b, "2026-12-28"), undefined);
+  assert.equal(todaySlot(b, "2027-01-04")?.week, 3);
+});

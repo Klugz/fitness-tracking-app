@@ -1,4 +1,4 @@
-# Crux · Climbing journal
+# Crux · Training journal
 
 A mobile-first training log built with Next.js, React, TypeScript and Dexie. The starter block has 36 indoor bouldering visits over 12 weeks, two strength sessions per week, optional conditioning, deloads and a taper. The journal works on a single device without an account. Private sync is optional.
 
@@ -16,19 +16,40 @@ Open [Crux locally](http://127.0.0.1:3400). For development, use `pnpm dev` on a
 
 **Your log belongs to the browser profile at the exact origin you used.** Changing the hostname, port, browser or device opens different storage. Download a full backup in Settings before moving and restore it in the new location. The source repository contains no athlete records.
 
+## Create a plan
+
+Open **Plan → New plan**. Use **Custom week** to pick training days, name each session, and add guided steps, rest timers or strength exercises. Choose **General** for workouts without climbing metrics or **Climbing** for attempt logging. **Use current plan** copies the existing progression without copying any results.
+
+| Duration | How it works |
+|---|---|
+| Fixed length | Choose 1–520 weeks. The selected pattern repeats to fill that many weeks, then the schedule ends. |
+| Open-ended | The pattern repeats while the plan is active. Each occurrence gets a new week number and its own results. Today shows completion for the current week. |
+
+Choose **Duplicate week** to vary days, steps or lifts in the next week. Clear the training days from a copied week to schedule a full rest week. At least one session is required across the pattern. A week can contain one session per weekday. To combine activities on a day, add steps or lifts to that session.
+
+Creating a plan keeps previous plans and visits in **Settings → Active training block**. Each new plan starts paused. Set the start date when ready. Week 1 covers seven days from the selected date. Training days keep their weekday names, so a Monday start leaves a Tuesday workout on Tuesday.
+
 ## Training workflow
 
-1. **Plan** opens the week selector and the prescriptions for each day. Preview drills before choosing a start date. The program begins paused. Start only when ready and cleared for the activities involved. The app does not assess injuries or clear anyone for training.
-2. **Today** offers a guided session and a quick recap. Both modes edit the same visit. Guided steps include timers and workout-specific controls. Save and close to return later. A draft takes priority over future visits.
-3. **Recap** needs the actual duration, effort, hard-attempt total and discomfort check. Record a deliberate zero for a visit with no hard efforts. If you enter the total first, assigning already counted attempts to problems in recap keeps the total unchanged. Planned limits are ceilings.
-4. **History** opens saved sessions for correction and next-morning check-ins. Search by movement, grade, problem name or notes. Use a unique problem name after a wall reset.
-5. **Progress** shows completed visits only. Review training load, V6 consistency, footwork, lifts and recovery. Give each new benchmark sequence a different label. A fall records the move reached and leaves cuts blank.
-6. **Plan** also handles pause, resume, scheduling, skipped visits, repeated weeks and optional conditioning. Repeating a week adds visits and shifts later unstarted dates. Conditioning stays outside the climbing totals.
+1. **Today** shows an actual session for the device’s local date or a rest day. Before activation it previews the corresponding weekday of week 1. Past visits, unfinished drafts and upcoming workouts do not replace today's schedule. Open a different session deliberately through **Plan** or **History**.
+2. **Guided** and **Recap** edit the same visit. Follow the steps and timers live or record the results afterward. Record duration, effort and discomfort for every workout. Climbing sessions also require a hard-attempt total, including a deliberate zero when appropriate.
+3. **History** opens drafts, completed sessions and next-morning check-ins. Search by exercise, movement, problem name or notes. Use a unique problem name after a wall reset.
+4. **Progress** summarizes completed visits. General plans track time, workload, effort and strength volume. Climbing plans also track V6 consistency, technique and attempts.
+5. **Plan** lets you pause, resume, change a session date, skip visits and record optional conditioning. For fixed plans, repeating a week adds visits and shifts later unstarted dates by seven days. Open plans create future cycles automatically. Pausing stops new cycles from being generated until you resume. Calendar dates continue to pass.
 
-## End of a block
+## Templates and compatibility
+
+Use **Settings → Plan template** to download the active plan as JSON. An import creates a new block after confirmation. See the [validated format](lib/model.ts) and [example two-week cycle](examples/strength-cycle.json).
+
+- `duration` is `fixed` or `open`. For fixed plans, `weeks` contains the full schedule. For open plans, it holds one repeating cycle. Number weeks consecutively from 1.
+- `sport` is `general` or `climbing`. Older files without these fields retain the original fixed climbing behavior.
+- Use full English weekday names and an empty `sessions` list for rest weeks. Rest timers are in seconds.
+- The original scheduler could move a session to the wrong weekday. On first opening a legacy plan the app realigns unlogged sessions that still match those generated dates. Saved visits, cleared dates and other manual changes stay in place.
+- Cloud sync has a 3.5 MB notebook limit. For long repeated programs, a short open cycle uses less space than duplicating every week in a large fixed template.
+
+## Review and backup
 
 - In **Settings**, select the block, write a reflection and choose which notes and symptoms to include. Download **Coaching JSON** for analysis, a Markdown overview or individual CSVs. The coaching JSON contains dates, the program and performance data. Review it before sharing. No chat service receives data automatically.
-- Use **Plan template** for the format of the next block. Ask the coach to return a matching plan JSON, then choose **Import plan**, review it and create the block. Historical results remain available from the block selector. The current plan schema supports Tuesday, Thursday and Saturday training templates with adjustable dates.
 - **Download backup** saves the full private journal including symptoms and all blocks. Keep a regular backup separately from the browser. **Restore backup** replaces the active notebook after preview and confirmation. A coaching export cannot restore the notebook. Never commit backup files, credentials or athlete exports.
 
 ## Deployment and privacy

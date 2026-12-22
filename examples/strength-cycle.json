@@ -1,0 +1,53 @@
+{
+  "title": "Two-week strength rotation",
+  "version": "1.0.0",
+  "duration": "open",
+  "sport": "general",
+  "weeks": [
+    {
+      "number": 1,
+      "phase": "Strength",
+      "focus": "Track pressing volume",
+      "light": false,
+      "sessions": [
+        {
+          "day": "Monday",
+          "title": "Pressing",
+          "subtitle": "Bench press",
+          "minutes": "30 min",
+          "effort": "6",
+          "cap": 0,
+          "rounds": 0,
+          "moves": 0,
+          "starts": 0,
+          "steps": [
+            {
+              "kind": "exercise",
+              "title": "Warm up",
+              "detail": "Prepare for the first set.",
+              "duration": "5 min",
+              "rest": 30
+            },
+            {
+              "kind": "strength",
+              "title": "Press",
+              "detail": "Record working sets.",
+              "duration": "3 sets",
+              "rest": 0
+            }
+          ],
+          "lifts": [
+            { "name": "Bench press", "sets": 3, "reps": "8", "rest": 90, "note": "Record load and reps." }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "phase": "Recovery",
+      "focus": "Rest week",
+      "light": true,
+      "sessions": []
+    }
+  ]
+}
